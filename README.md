@@ -1,7 +1,7 @@
 # Super Tank City Battle
 
-A Battle City–inspired top-down tank arcade game for macOS, written in pure Rust with
-[Macroquad](https://macroquad.rs). Defend the eagle at the bottom of the field from 20 enemy
+A Battle City–inspired top-down tank arcade game for **macOS and Windows**, written in pure Rust
+with [Macroquad](https://macroquad.rs). Defend the eagle at the bottom of the field from 20 enemy
 tanks per stage across 35 original stages — solo, with a keyboard, in crisp pixel-perfect Full HD.
 
 ![Title screen](docs/screenshots/title.png)
@@ -32,10 +32,13 @@ tanks per stage across 35 original stages — solo, with a keyboard, in crisp pi
 
 ## Requirements
 
-- macOS (Apple Silicon or Intel)
-- Rust toolchain (developed with `rustc 1.100`; any recent stable should work)
+- **macOS** 11+ (Apple Silicon or Intel) or **Windows** 10/11 (64-bit)
+- Rust toolchain via [rustup](https://rustup.rs) (developed with `rustc 1.100`; any recent stable
+  should work). On Windows, rustup's installer offers to set up the Visual Studio C++ Build Tools
+  when they are missing.
 
-No system libraries, Xcode project or asset pipeline are needed — Macroquad uses Metal on macOS.
+No system libraries, Xcode project or asset pipeline are needed — Macroquad uses native graphics
+(Metal on macOS, OpenGL on Windows).
 
 ## Run
 
@@ -47,8 +50,14 @@ cargo run --release
 cargo run --release -- --windowed
 ```
 
-To build a standalone binary: `cargo build --release`, then run
-`./target/release/super-tank-city-battle`.
+Prebuilt binaries are produced by `./scripts/build-all.sh` (and by CI) into `dist/`:
+
+- `dist/SuperTankCityBattle-macos-universal` (+ `.zip`) — runs on Apple Silicon and Intel Macs
+- `dist/SuperTankCityBattle-windows-x86_64.exe` (+ `.zip`) — Windows 10/11 64-bit
+
+To build just for the current machine: `cargo build --release`, then run
+`./target/release/super-tank-city-battle` (macOS/Linux) or
+`target\release\super-tank-city-battle.exe` (Windows).
 
 ## Controls
 
@@ -80,7 +89,60 @@ To build a standalone binary: `cargo build --release`, then run
   (+1 life) and Clock (freezes enemies for 8 s). New drops replace any power-up already on the
   field. Pick them up by driving over them.
 - **Scoring:** points for every kill, a per-stage tally screen with the breakdown, and a high
-  score saved to `~/Library/Application Support/SuperTankCityBattle/highscore.txt`.
+  score saved in the per-user data directory: `~/Library/Application Support/SuperTankCityBattle/`
+  on macOS, `%APPDATA%\SuperTankCityBattle\` on Windows, `~/.local/share/super-tank-city-battle/`
+  on Linux.
+
+## Build for macOS and Windows
+
+| Method | Pros | Cons |
+|---|---|---|
+| **`./scripts/build-all.sh` on a Mac (Recommended)** | One command produces a universal macOS binary (arm64 + x86_64) and cross-compiles a Windows x86_64 `.exe`, packaged as zips in `dist/`; fully local and reproducible | The Windows cross-build needs `zig` and `cargo-zigbuild` (`brew install zig`, `cargo install cargo-zigbuild --locked`); the cross-built `.exe` is verified as a PE32+ GUI binary but was not launched on real Windows hardware here |
+| **GitHub Actions workflow** (`.github/workflows/build.yml`) | Builds natively on macOS runners and a real `windows-latest` MSVC runner; also runs fmt, clippy and tests; uploads zip artifacts and attaches them to `v*` tag releases | Requires pushing the repository to GitHub; binaries come from the Actions run or Releases page |
+| **Native build on a Windows PC** | The standard supported Windows toolchain (MSVC); best for debugging Windows-specific issues | Needs rustup plus the Visual Studio C++ Build Tools (C++ workload) installed on the Windows machine |
+
+### On macOS
+
+```sh
+cargo build --release            # native build for the current Mac (arm64 or x86_64)
+./scripts/build-all.sh           # universal macOS + Windows x86_64, zipped into dist/
+```
+
+### On Windows
+
+Install Rust from <https://rustup.rs> (accept the prompt to install the Visual Studio C++ Build
+Tools if asked), then in PowerShell or a terminal:
+
+```powershell
+cargo build --release --target x86_64-pc-windows-msvc
+# binary: target\x86_64-pc-windows-msvc\release\super-tank-city-battle.exe
+```
+
+Release builds use the Windows GUI subsystem, so no console window opens behind the game.
+
+### Cross-compiling the Windows .exe from macOS
+
+```sh
+brew install zig
+cargo install cargo-zigbuild --locked
+rustup target add x86_64-pc-windows-gnu
+cargo zigbuild --release --target x86_64-pc-windows-gnu
+# binary: target/x86_64-pc-windows-gnu/release/super-tank-city-battle.exe
+```
+
+### CI (GitHub Actions)
+
+`.github/workflows/build.yml` runs on every push to `main`, pull requests, tags and manual runs:
+
+- `checks` — `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
+- `macos` — builds arm64 and x86_64, merges them with `lipo` into
+  `SuperTankCityBattle-macos-universal.zip`.
+- `windows` — builds with MSVC on `windows-latest` into `SuperTankCityBattle-windows-x86_64.zip`.
+- `release` — on `v*` tags, both zips are attached to a GitHub release
+  (for example `git tag v0.1.0 && git push --tags`).
+
+Artifacts appear on the workflow run page (Actions → Build → Artifacts) or on the Releases page
+for tags.
 
 ## Development
 
@@ -107,6 +169,10 @@ src/
 stages/        Stage data (26×26 maps + 20-enemy roster header)
 tools/
   gen_stages.py  Generator for the 35 campaign stages (validates tank connectivity)
+scripts/
+  build-all.sh   Packages a universal macOS binary and a Windows x86_64 .exe into dist/
+.github/workflows/
+  build.yml      CI: checks plus macOS universal and Windows MSVC builds, tagged releases
 tests/
   campaign_smoke.rs  Runs all 35 stages headlessly and checks simulation invariants
 ```
@@ -114,7 +180,7 @@ tests/
 ### Tests and checks
 
 ```sh
-cargo test                                   # 53 unit tests + all-stage smoke test
+cargo test                                   # 54 unit tests + all-stage smoke test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
@@ -156,4 +222,5 @@ The binary can render headlessly-ish screenshots (it opens a window briefly) for
 
 This is a fan-made original remake inspired by the 1985 Namco classic *Battle City*. It contains
 no code, graphics, audio or level data from the original game: all pixel art, stage layouts,
-sounds and code were created for this project.
+sounds and code were created for this project. The simulation is platform-independent; only the
+high-score directory and the hidden console window on Windows differ between macOS and Windows.

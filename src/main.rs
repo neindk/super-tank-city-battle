@@ -1,4 +1,7 @@
-//! Super Tank City Battle — native macOS entry point (Macroquad).
+// On Windows release builds, hide the extra console window: the game is a GUI app.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+//! Super Tank City Battle — native entry point for macOS, Windows and Linux (Macroquad).
 //!
 //! Runs the simulation at a fixed 60 Hz and renders on a 480x270 virtual
 //! canvas integer-scaled to the window (4x = 1920x1080 on a Full HD display,

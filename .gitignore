@@ -1,4 +1,5 @@
 /target
+/dist
 /screenshots
 *.ppm
 .DS_Store

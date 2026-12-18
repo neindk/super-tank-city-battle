@@ -1,0 +1,87 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  checks:
+    name: Format, clippy, tests
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  macos:
+    name: macOS universal binary
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --target aarch64-apple-darwin
+      - run: cargo build --release --target x86_64-apple-darwin
+      - name: Create universal binary and zip
+        run: |
+          mkdir -p dist
+          lipo -create \
+            target/aarch64-apple-darwin/release/super-tank-city-battle \
+            target/x86_64-apple-darwin/release/super-tank-city-battle \
+            -output dist/SuperTankCityBattle-macos-universal
+          chmod +x dist/SuperTankCityBattle-macos-universal
+          lipo -info dist/SuperTankCityBattle-macos-universal
+          (cd dist && zip -q SuperTankCityBattle-macos-universal.zip SuperTankCityBattle-macos-universal)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SuperTankCityBattle-macos-universal
+          path: dist/SuperTankCityBattle-macos-universal.zip
+
+  windows:
+    name: Windows x86_64 binary
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/super-tank-city-battle.exe dist/SuperTankCityBattle-windows-x86_64.exe
+          Compress-Archive -Force -Path dist/SuperTankCityBattle-windows-x86_64.exe -DestinationPath dist/SuperTankCityBattle-windows-x86_64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SuperTankCityBattle-windows-x86_64
+          path: dist/SuperTankCityBattle-windows-x86_64.zip
+
+  release:
+    name: Attach binaries to GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [checks, macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*.zip
+          generate_release_notes: true
