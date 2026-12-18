@@ -22,7 +22,7 @@ use std::collections::HashMap;
 
 use macroquad::audio::{load_sound_from_bytes, play_sound, PlaySoundParams, Sound};
 use macroquad::prelude::*;
-use macroquad::window::set_fullscreen;
+use macroquad::window::{request_new_screen_size, set_fullscreen};
 
 use super_tank::audio::{self, Sfx, ALL_SFX};
 use super_tank::game::{FrameInput, Game, Screen};
@@ -32,6 +32,10 @@ use super_tank::score;
 use super_tank::sprites::Sprites;
 use super_tank::world::{PlayerInput, Tally};
 use super_tank::TICK;
+
+/// Logical size of the windowed mode (960x540 -> exactly 4x on a Retina screen).
+const WINDOWED_W: f32 = 960.0;
+const WINDOWED_H: f32 = 540.0;
 
 #[derive(Clone, Debug)]
 struct Args {
@@ -93,8 +97,8 @@ fn window_conf() -> Conf {
     let windowed = windowed_mode(&args);
     Conf {
         window_title: "Super Tank City Battle".to_owned(),
-        window_width: if windowed { 960 } else { 1920 },
-        window_height: if windowed { 540 } else { 1080 },
+        window_width: if windowed { WINDOWED_W as i32 } else { 1920 },
+        window_height: if windowed { WINDOWED_H as i32 } else { 1080 },
         high_dpi: true,
         fullscreen: !windowed,
         window_resizable: true,
@@ -245,6 +249,11 @@ async fn main() {
             if is_key_pressed(KeyCode::F11) {
                 fullscreen = !fullscreen;
                 set_fullscreen(fullscreen);
+                if !fullscreen {
+                    // Returning from fullscreen: shrink back to the compact
+                    // 960x540 logical window (4x pixel-perfect on Retina).
+                    request_new_screen_size(WINDOWED_W, WINDOWED_H);
+                }
             }
             if is_key_pressed(KeyCode::M) && audio_ready {
                 muted = !muted;

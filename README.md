@@ -50,6 +50,10 @@ cargo run --release
 cargo run --release -- --windowed
 ```
 
+> When launching through Cargo, note the `--` separator: flags after it go to the game.
+> With a prebuilt binary you can pass the flag directly:
+> `./dist/SuperTankCityBattle-macos-universal --windowed`
+
 Prebuilt binaries are produced by `./scripts/build-all.sh` (and by CI) into `dist/`:
 
 - `dist/SuperTankCityBattle-macos-universal` (+ `.zip`) — runs on Apple Silicon and Intel Macs
@@ -67,7 +71,7 @@ To build just for the current machine: `cargo build --release`, then run
 | Fire | `Space`, `J` or `Z` (hold to auto-repeat when a shell slot is free) |
 | Start / confirm / continue | `Enter`, `Space` or `J` |
 | Pause / resume | `P` or `Esc` |
-| Toggle fullscreen | `F11` |
+| Toggle fullscreen ↔ 960×540 window | `F11` |
 | Mute / unmute | `M` |
 | Quit from title screen | `Esc` |
 
