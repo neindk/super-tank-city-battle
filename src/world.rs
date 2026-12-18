@@ -211,17 +211,26 @@ pub struct World {
 
 impl World {
     /// Create the world for `stage_index` (0-based), carrying over campaign stats.
-    pub fn new(stage_index: usize, score: u32, lives: u32, extra_life_given: bool) -> Self {
+    /// `star` is the player's fire-power level kept from the previous cleared stage.
+    pub fn new(
+        stage_index: usize,
+        score: u32,
+        lives: u32,
+        extra_life_given: bool,
+        star: u8,
+    ) -> Self {
         let stage = stages::load_stage(stage_index);
         let grid = stage.grid;
         let bonus_positions = compute_bonus_positions(&grid);
         let seed = 0xC0FF_EE00_0000_0000_u64
             ^ ((stage_index as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let mut player = Player::new(1);
+        player.star = star.min(MAX_STAR);
         Self {
             stage_index,
             grid,
             base_alive: true,
-            player: Player::new(1),
+            player,
             enemies: Vec::new(),
             bullets: Vec::new(),
             powerup: None,
@@ -687,7 +696,7 @@ mod tests {
     fn open_world() -> World {
         // Empty field with just the base fort. A "parked" spawn flash with a
         // huge timer keeps the spawner busy so the world never auto-clears.
-        let mut w = World::new(0, 0, 3, false);
+        let mut w = World::new(0, 0, 3, false, 0);
         w.grid = Grid::new();
         w.grid.place_base();
         w.bonus_positions = compute_bonus_positions(&w.grid);
@@ -704,11 +713,21 @@ mod tests {
 
     #[test]
     fn world_builds_from_embedded_stage() {
-        let w = World::new(0, 0, 3, false);
+        let w = World::new(0, 0, 3, false, 0);
         assert_eq!(w.spawner.roster.len(), ENEMIES_PER_STAGE);
         assert!(w.base_alive);
         assert!(w.player.active());
+        assert_eq!(w.player.star, 0);
         assert!(!w.bonus_positions.is_empty());
+    }
+
+    #[test]
+    fn world_keeps_carried_star_level_and_clamps_it() {
+        let w = World::new(1, 0, 3, false, 3);
+        assert_eq!(w.player.star, 3);
+        assert_eq!(w.player.bullet_power(), 3);
+        let w = World::new(1, 0, 3, false, 99);
+        assert_eq!(w.player.star, MAX_STAR);
     }
 
     #[test]

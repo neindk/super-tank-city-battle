@@ -4,12 +4,12 @@
 //! Super Tank City Battle — native entry point for macOS, Windows and Linux (Macroquad).
 //!
 //! Runs the simulation at a fixed 60 Hz and renders on a 480x270 virtual
-//! canvas integer-scaled to the window (4x = 1920x1080 on a Full HD display,
-//! 8x on a 4K/Retina backing store).
+//! canvas integer-scaled to the window. Starts windowed at exactly Full HD
+//! (1920x1080 = 4x virtual pixels).
 //!
 //! Optional CLI flags (mostly for development / screenshots):
-//!   --windowed           start in a window instead of borderless fullscreen
-//!   --fullscreen         force borderless fullscreen (also with --shot)
+//!   --fullscreen         start in borderless fullscreen instead of the default FHD window
+//!   --windowed           start windowed (the default; kept for old shortcuts)
 //!   --mute               disable sound effects
 //!   --scene <name>       title | intro | play | paused | clear | gameover | victory | sprites
 //!   --stage <1-35>       stage for intro/play/paused/clear/gameover scenes
@@ -21,8 +21,9 @@
 use std::collections::HashMap;
 
 use macroquad::audio::{load_sound_from_bytes, play_sound, PlaySoundParams, Sound};
+use macroquad::miniquad::window::set_window_size;
 use macroquad::prelude::*;
-use macroquad::window::{request_new_screen_size, set_fullscreen};
+use macroquad::window::set_fullscreen;
 
 use super_tank::audio::{self, Sfx, ALL_SFX};
 use super_tank::game::{FrameInput, Game, Screen};
@@ -33,13 +34,12 @@ use super_tank::sprites::Sprites;
 use super_tank::world::{PlayerInput, Tally};
 use super_tank::TICK;
 
-/// Logical size of the windowed mode (960x540 -> exactly 4x on a Retina screen).
-const WINDOWED_W: f32 = 960.0;
-const WINDOWED_H: f32 = 540.0;
+/// Default windowed size: Full HD, the 480x270 virtual canvas at exactly 4x.
+const WINDOW_W: f32 = 1920.0;
+const WINDOW_H: f32 = 1080.0;
 
 #[derive(Clone, Debug)]
 struct Args {
-    windowed: bool,
     fullscreen: bool,
     mute: bool,
     shot: Option<String>,
@@ -53,7 +53,6 @@ struct Args {
 impl Default for Args {
     fn default() -> Self {
         Self {
-            windowed: false,
             fullscreen: false,
             mute: false,
             shot: None,
@@ -71,7 +70,8 @@ fn parse_args() -> Args {
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
-            "--windowed" => a.windowed = true,
+            // Windowed is the default; accept the old flag silently.
+            "--windowed" => {}
             "--fullscreen" => a.fullscreen = true,
             "--mute" => a.mute = true,
             "--demo" => a.demo = true,
@@ -94,17 +94,28 @@ fn parse_args() -> Args {
 
 fn window_conf() -> Conf {
     let args = parse_args();
-    let windowed = windowed_mode(&args);
     Conf {
         window_title: "Super Tank City Battle".to_owned(),
-        window_width: if windowed { WINDOWED_W as i32 } else { 1920 },
-        window_height: if windowed { WINDOWED_H as i32 } else { 1080 },
+        window_width: WINDOW_W as i32,
+        window_height: WINDOW_H as i32,
         high_dpi: true,
-        fullscreen: !windowed,
+        fullscreen: args.fullscreen,
         window_resizable: true,
         sample_count: 0,
         ..Default::default()
     }
+}
+
+/// Resize the (non-fullscreen) window so its framebuffer is exactly Full HD.
+/// miniquad expects physical pixels on Windows/Linux but logical points on macOS.
+fn request_windowed_size() {
+    #[cfg(target_os = "macos")]
+    let scale = macroquad::window::screen_dpi_scale();
+    #[cfg(target_os = "macos")]
+    let (w, h) = (WINDOW_W / scale, WINDOW_H / scale);
+    #[cfg(not(target_os = "macos"))]
+    let (w, h) = (WINDOW_W, WINDOW_H);
+    set_window_size(w.round() as u32, h.round() as u32);
 }
 
 /// Scripted attract-mode input for deterministic warmup screenshots.
@@ -131,11 +142,6 @@ fn demo_input(tick: u32) -> FrameInput {
         },
         ..Default::default()
     }
-}
-
-/// True when the window should start windowed rather than borderless fullscreen.
-fn windowed_mode(args: &Args) -> bool {
-    args.windowed || (args.shot.is_some() && !args.fullscreen)
 }
 
 fn setup_scene(game: &mut Game, args: &Args) {
@@ -231,7 +237,14 @@ async fn main() {
         }
     }
 
-    let mut fullscreen = !windowed_mode(&args);
+    let mut fullscreen = args.fullscreen;
+    // On a HiDPI (Retina) Mac the Conf size is in points, so the 1920x1080
+    // window would open with a 4K framebuffer. Shrink it to keep the
+    // framebuffer at exactly Full HD (960x540 points at 2x).
+    #[cfg(target_os = "macos")]
+    if !fullscreen && macroquad::window::screen_dpi_scale() > 1.0 {
+        request_windowed_size();
+    }
     let mut held_dir: Option<Dir> = None;
     let mut accumulator = 0.0f32;
     let mut last_time = get_time() as f32;
@@ -250,9 +263,8 @@ async fn main() {
                 fullscreen = !fullscreen;
                 set_fullscreen(fullscreen);
                 if !fullscreen {
-                    // Returning from fullscreen: shrink back to the compact
-                    // 960x540 logical window (4x pixel-perfect on Retina).
-                    request_new_screen_size(WINDOWED_W, WINDOWED_H);
+                    // Returning from fullscreen: restore the exact 1920x1080 window.
+                    request_windowed_size();
                 }
             }
             if is_key_pressed(KeyCode::M) && audio_ready {
@@ -312,6 +324,8 @@ async fn main() {
                 || is_key_pressed(KeyCode::Space)
                 || is_key_pressed(KeyCode::J);
             frame.pause = is_key_pressed(KeyCode::P) || is_key_pressed(KeyCode::Escape);
+            frame.menu_up = is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W);
+            frame.menu_down = is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S);
         }
 
         // Fixed 60 Hz simulation, decoupled from rendering.
@@ -321,11 +335,16 @@ async fn main() {
             game.update(TICK, &frame);
             frame.confirm = false;
             frame.pause = false;
+            frame.menu_up = false;
+            frame.menu_down = false;
             accumulator -= TICK;
             steps += 1;
         }
         if steps == 5 {
             accumulator = 0.0;
+        }
+        if game.quit_requested {
+            break;
         }
 
         // Play queued sound effects.

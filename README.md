@@ -27,8 +27,9 @@ tanks per stage across 35 original stages — solo, with a keyboard, in crisp pi
 - **Full game flow** — title, stage intro with enemy roster preview, play, pause, stage-clear
   tally, game over and a victory screen, plus a persistent high score.
 - **Pixel-perfect FHD** — everything renders on a 480×270 virtual canvas that integer-scales to
-  exactly **1920×1080 (4×)** in borderless fullscreen (8× on HiDPI/Retina backing stores), and
-  letterboxes cleanly on 16:10 displays. No blur, no shimmer, no assets to download.
+  exactly **1920×1080 (4×)**. The game opens by default in a 1920×1080 window (F11 toggles
+  borderless fullscreen; 8× on 4K/HiDPI displays) and letterboxes cleanly on 16:10 displays.
+  No blur, no shimmer, no assets to download.
 - **Zero binary assets** — sprites are palette-indexed bitmaps defined in code, the 5×7 bitmap
   font is built in, and every sound effect is synthesised to WAV bytes at startup.
 - **Deterministic 60 Hz simulation** — fixed timestep, seeded RNG and rendering-free game logic
@@ -47,16 +48,16 @@ No system libraries, Xcode project or asset pipeline are needed — Macroquad us
 ## Run
 
 ```sh
-# Play (borderless fullscreen, 4x = 1920x1080 on a Full HD display)
+# Play (opens in a 1920x1080 window: 4x pixel-perfect FHD)
 cargo run --release
 
-# Windowed (960x540 logical window -> 4x pixel-perfect on a Retina screen)
-cargo run --release -- --windowed
+# Start in borderless fullscreen instead
+cargo run --release -- --fullscreen
 ```
 
 > When launching through Cargo, note the `--` separator: flags after it go to the game.
 > With a prebuilt binary you can pass the flag directly:
-> `./dist/SuperTankCityBattle-macos-universal --windowed`
+> `./dist/SuperTankCityBattle-macos-universal --fullscreen`
 
 Prebuilt binaries are produced by `./scripts/build-all.sh` (and by CI) into `dist/`:
 
@@ -74,8 +75,8 @@ To build just for the current machine: `cargo build --release`, then run
 | Move (4 directions) | Arrow keys or `W` `A` `S` `D` |
 | Fire | `Space`, `J` or `Z` (hold to auto-repeat when a shell slot is free) |
 | Start / confirm / continue | `Enter`, `Space` or `J` |
-| Pause / resume | `P` or `Esc` |
-| Toggle fullscreen ↔ 960×540 window | `F11` |
+| Pause menu (Resume / End Game / Quit Game) | `P` or `Esc`; navigate with `Up`/`Down`, confirm with `Enter`/`Space`, or `P`/`Esc` to resume |
+| Toggle fullscreen ↔ 1920×1080 window | `F11` |
 | Mute / unmute | `M` |
 | Quit from title screen | `Esc` |
 
@@ -83,10 +84,14 @@ To build just for the current machine: `cargo build --release`, then run
 
 - **Goal:** destroy all 20 enemies in a stage. You lose immediately if the eagle at the bottom
   centre is hit (by enemy *or* your own shell!) or when your last tank is destroyed.
+- **Pause menu:** pressing `P` or `Esc` during play opens the pause menu with **Resume**,
+  **End Game** (abandon the run and return to the title screen) and **Quit Game** (close the
+  game). Your high score is saved when you end or quit a run.
 - You start each stage with **3 tanks** — remaining lives reset to 3 whenever you clear a stage
-  (the HUD lives counter shows the current stage's tanks). You also get one extra tank once at
-  20,000 points, plus one for each Life Up power-up collected that stage. Dying resets your
-  star level; respawning grants a short shield.
+  (the HUD lives counter shows the current stage's tanks), while your star level is kept and
+  carries over to the next stage. You also get one extra tank once at 20,000 points, plus one
+  for each Life Up power-up collected that stage. Dying resets your star level; respawning
+  grants a short shield.
 - **Terrain:** bricks break in 8 px pieces; steel only yields to a 3★+ player shell; tanks
   cannot cross water but shells fly over it; trees hide anything beneath them; ice makes tanks
   slide.
@@ -97,7 +102,8 @@ To build just for the current machine: `cargo build --release`, then run
 - **Fire power shields you from a hit:** while your tank has increased fire power (1+ stars), an
   enemy shell does **not** decrease your lives. Instead it knocks your fire power down one level
   (`-1 POWER` popup, descending jingle) and gives a brief 1.2 s shield. Only at base fire power
-  (0 stars) does a hit destroy your tank and cost a life. On death the star level resets to 0.
+  (0 stars) does a hit destroy your tank and cost a life. On death the star level resets to 0;
+  clearing a stage keeps it for the next stage.
 - **Power-ups:** Star (fire-power upgrade, max **5★**; also absorbs hits as above — the HUD STAR
   row shows six boxes for levels 0-5), Grenade (destroys every active enemy), Helmet (10 s
   shield), Shovel (base wall becomes steel for 15 s, flashing before it reverts), **Life Up**
@@ -229,8 +235,8 @@ The binary can render headlessly-ish screenshots (it opens a window briefly) for
 
 | Flag | Meaning |
 |---|---|
-| `--windowed` | Start in a window instead of borderless fullscreen |
-| `--fullscreen` | Force borderless fullscreen (also with `--shot`, e.g. to capture at full resolution) |
+| `--windowed` | Start in a window (the default; accepted for old shortcuts) |
+| `--fullscreen` | Start in borderless fullscreen instead of the default 1920×1080 window (also with `--shot`, e.g. to capture at full resolution) |
 | `--mute` | Disable sound effects |
 | `--scene <name>` | `title`, `intro`, `play`, `paused`, `clear`, `gameover`, `victory`, `sprites` |
 | `--stage <1-35>` | Stage used by `intro`, `play`, `paused`, `clear`, `gameover` |

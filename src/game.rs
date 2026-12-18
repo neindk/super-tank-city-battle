@@ -32,6 +32,57 @@ pub struct FrameInput {
     pub confirm: bool,
     /// Edge: P / Escape during play.
     pub pause: bool,
+    /// Edge: Up / W (pause menu navigation).
+    pub menu_up: bool,
+    /// Edge: Down / S (pause menu navigation).
+    pub menu_down: bool,
+}
+
+/// Items on the pause menu, in display order.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum PauseItem {
+    #[default]
+    Resume,
+    /// Abandon the current run and return to the title screen.
+    EndGame,
+    /// Close the game.
+    QuitGame,
+}
+
+impl PauseItem {
+    pub const ALL: [PauseItem; 3] = [PauseItem::Resume, PauseItem::EndGame, PauseItem::QuitGame];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            PauseItem::Resume => "RESUME",
+            PauseItem::EndGame => "END GAME",
+            PauseItem::QuitGame => "QUIT GAME",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            PauseItem::Resume => "BACK TO THE BATTLE",
+            PauseItem::EndGame => "RETURN TO TITLE",
+            PauseItem::QuitGame => "EXIT TO DESKTOP",
+        }
+    }
+
+    pub fn prev(self) -> Self {
+        match self {
+            PauseItem::Resume => PauseItem::QuitGame,
+            PauseItem::EndGame => PauseItem::Resume,
+            PauseItem::QuitGame => PauseItem::EndGame,
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            PauseItem::Resume => PauseItem::EndGame,
+            PauseItem::EndGame => PauseItem::QuitGame,
+            PauseItem::QuitGame => PauseItem::Resume,
+        }
+    }
 }
 
 pub struct Game {
@@ -52,6 +103,12 @@ pub struct Game {
     pub tally: Tally,
     /// Score at the start of the current stage.
     pub stage_start_score: u32,
+    /// Star level kept from the last cleared stage (resets on a new game/death).
+    pub carried_star: u8,
+    /// Currently highlighted item on the pause menu.
+    pub pause_item: PauseItem,
+    /// Set when the player picks "QUIT GAME"; the main loop then exits.
+    pub quit_requested: bool,
     pub events: Vec<Sfx>,
     pub frame: u64,
 }
@@ -71,6 +128,9 @@ impl Game {
             world: None,
             tally: Tally::default(),
             stage_start_score: 0,
+            carried_star: 0,
+            pause_item: PauseItem::Resume,
+            quit_requested: false,
             events: Vec::new(),
             frame: 0,
         }
@@ -96,11 +156,12 @@ impl Game {
             Screen::Playing => {
                 if input.pause {
                     self.screen = Screen::Paused;
+                    self.pause_item = PauseItem::Resume;
                     self.timer = 0.0;
                     self.events.push(Sfx::Pause);
                     return;
                 }
-                let outcome = {
+                let (outcome, star) = {
                     let Some(w) = self.world.as_mut() else { return };
                     w.step(dt, &input.player);
                     self.score = w.score;
@@ -108,15 +169,16 @@ impl Game {
                     self.extra_life_given = w.extra_life_given;
                     self.events.append(&mut w.events);
                     self.tally = w.tally;
-                    w.outcome
+                    (w.outcome, w.player.star)
                 };
                 match outcome {
                     Some(Outcome::StageCleared) => {
                         self.world = None;
                         // Clearing a stage restores the full set of tanks:
                         // remaining lives reset for the next stage (and its
-                        // HUD lives display).
+                        // HUD lives display). Fire power is kept for the next stage.
                         self.lives = START_LIVES;
+                        self.carried_star = star;
                         self.screen = Screen::StageClear;
                         self.timer = 0.0;
                         self.refresh_hi_score();
@@ -132,10 +194,32 @@ impl Game {
                 }
             }
             Screen::Paused => {
-                if input.pause || input.confirm {
-                    self.screen = Screen::Playing;
-                    self.timer = 0.0;
-                    self.events.push(Sfx::Pause);
+                if input.menu_up {
+                    self.pause_item = self.pause_item.prev();
+                    self.events.push(Sfx::MenuSelect);
+                } else if input.menu_down {
+                    self.pause_item = self.pause_item.next();
+                    self.events.push(Sfx::MenuSelect);
+                }
+                if input.pause {
+                    // P / Esc always backs out of the pause menu.
+                    self.resume_from_pause();
+                } else if input.confirm {
+                    match self.pause_item {
+                        PauseItem::Resume => self.resume_from_pause(),
+                        PauseItem::EndGame => {
+                            self.refresh_hi_score();
+                            self.save_hi_score();
+                            self.events.push(Sfx::MenuSelect);
+                            self.to_title();
+                        }
+                        PauseItem::QuitGame => {
+                            self.refresh_hi_score();
+                            self.save_hi_score();
+                            self.events.push(Sfx::MenuSelect);
+                            self.quit_requested = true;
+                        }
+                    }
                 }
             }
             Screen::StageClear => {
@@ -174,6 +258,12 @@ impl Game {
         }
     }
 
+    fn resume_from_pause(&mut self) {
+        self.screen = Screen::Playing;
+        self.timer = 0.0;
+        self.events.push(Sfx::Pause);
+    }
+
     pub fn start_new_game(&mut self) {
         self.score = 0;
         self.lives = START_LIVES;
@@ -181,6 +271,7 @@ impl Game {
         self.stage = 0;
         self.new_hi_score = false;
         self.tally = Tally::default();
+        self.carried_star = 0;
         self.begin_stage();
     }
 
@@ -193,6 +284,7 @@ impl Game {
             self.score,
             self.lives,
             self.extra_life_given,
+            self.carried_star,
         ));
         self.screen = Screen::StageIntro;
         self.timer = 0.0;
@@ -226,6 +318,7 @@ impl Game {
         self.new_hi_score = false;
         self.stage = stage.min(STAGE_COUNT - 1);
         self.tally = Tally::default();
+        self.carried_star = 0;
         self.begin_stage();
     }
 
@@ -339,12 +432,170 @@ mod tests {
     }
 
     #[test]
+    fn pause_menu_navigates_and_confirm_resumes_on_resume() {
+        let mut g = Game::new(0, tmp_path("pause_nav"));
+        g.start_new_game();
+        g.debug_skip_intro();
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                pause: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(g.screen, Screen::Paused);
+        assert_eq!(g.pause_item, PauseItem::Resume, "menu opens on RESUME");
+
+        // Up wraps backwards; down advances forwards.
+        for (input, expected) in [
+            (
+                FrameInput {
+                    menu_up: true,
+                    ..Default::default()
+                },
+                PauseItem::QuitGame,
+            ),
+            (
+                FrameInput {
+                    menu_up: true,
+                    ..Default::default()
+                },
+                PauseItem::EndGame,
+            ),
+            (
+                FrameInput {
+                    menu_down: true,
+                    ..Default::default()
+                },
+                PauseItem::QuitGame,
+            ),
+            (
+                FrameInput {
+                    menu_down: true,
+                    ..Default::default()
+                },
+                PauseItem::Resume,
+            ),
+        ] {
+            g.update(1.0 / 60.0, &input);
+            assert_eq!(g.screen, Screen::Paused);
+            assert_eq!(g.pause_item, expected);
+        }
+
+        // Confirm on RESUME goes back to play.
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                confirm: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(g.screen, Screen::Playing);
+    }
+
+    #[test]
+    fn pause_menu_end_game_returns_to_title_and_saves_hi_score() {
+        let path = tmp_path("pause_end");
+        let _ = std::fs::remove_file(&path);
+        let mut g = Game::new(0, path.clone());
+        g.start_new_game();
+        g.debug_skip_intro();
+        {
+            let w = g.world.as_mut().unwrap();
+            w.score = 4200;
+        }
+        g.update(1.0 / 60.0, &FrameInput::default());
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                pause: true,
+                ..Default::default()
+            },
+        );
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                menu_down: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(g.pause_item, PauseItem::EndGame);
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                confirm: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(g.screen, Screen::Title);
+        assert!(g.world.is_none());
+        assert_eq!(g.hi_score, 4200);
+        assert_eq!(score::load_highscore(&path), 4200);
+
+        // Starting again from the title is a fresh run.
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                confirm: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(g.screen, Screen::StageIntro);
+        assert_eq!(g.stage, 0);
+        assert_eq!(g.score, 0);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn pause_menu_quit_game_requests_exit_and_saves_hi_score() {
+        let path = tmp_path("pause_quit");
+        let _ = std::fs::remove_file(&path);
+        let mut g = Game::new(0, path.clone());
+        g.start_new_game();
+        g.debug_skip_intro();
+        {
+            let w = g.world.as_mut().unwrap();
+            w.score = 3300;
+        }
+        g.update(1.0 / 60.0, &FrameInput::default());
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                pause: true,
+                ..Default::default()
+            },
+        );
+        for _ in 0..2 {
+            g.update(
+                1.0 / 60.0,
+                &FrameInput {
+                    menu_down: true,
+                    ..Default::default()
+                },
+            );
+        }
+        assert_eq!(g.pause_item, PauseItem::QuitGame);
+        assert!(!g.quit_requested);
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                confirm: true,
+                ..Default::default()
+            },
+        );
+        assert!(g.quit_requested);
+        assert_eq!(g.hi_score, 3300);
+        assert_eq!(score::load_highscore(&path), 3300);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
     fn stage_clear_advances_to_next_stage_or_victory() {
         let mut g = Game::new(0, tmp_path("c"));
         g.start_new_game();
         g.debug_skip_intro();
         g.stage = 34;
-        g.world = Some(World::new(34, 1000, 3, false));
+        g.world = Some(World::new(34, 1000, 3, false, 0));
         // Mark the stage as cleared by exhausting the spawner and removing enemies.
         {
             let w = g.world.as_mut().unwrap();
@@ -464,6 +715,58 @@ mod tests {
         assert_eq!(g.screen, Screen::Playing);
         assert_eq!(g.lives, START_LIVES);
         assert_eq!(g.world.as_ref().unwrap().lives, START_LIVES);
+    }
+
+    #[test]
+    fn star_power_carries_over_when_a_stage_is_cleared() {
+        let mut g = Game::new(0, tmp_path("star"));
+        g.start_new_game();
+        g.debug_skip_intro();
+        {
+            let w = g.world.as_mut().unwrap();
+            w.player.star = 3;
+            w.spawner.next = 20;
+            w.spawner.pending = None;
+            w.enemies.clear();
+            w.bullets.clear();
+        }
+        for _ in 0..5 {
+            g.update(1.0 / 60.0, &FrameInput::default());
+            if g.screen == Screen::StageClear {
+                break;
+            }
+        }
+        assert_eq!(g.screen, Screen::StageClear);
+        assert_eq!(g.carried_star, 3, "star level kept on the clear screen");
+
+        for _ in 0..60 {
+            g.update(1.0 / 60.0, &FrameInput::default());
+        }
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                confirm: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(g.stage, 1);
+        assert_eq!(g.screen, Screen::StageIntro);
+        assert_eq!(
+            g.world.as_ref().unwrap().player.star,
+            3,
+            "next stage starts with the carried star level"
+        );
+
+        // The carried level stays active once gameplay begins.
+        g.debug_skip_intro();
+        g.update(1.0 / 60.0, &FrameInput::default());
+        assert_eq!(g.screen, Screen::Playing);
+        assert_eq!(g.world.as_ref().unwrap().player.star, 3);
+
+        // A fresh game starts back at 0 stars.
+        g.start_new_game();
+        assert_eq!(g.carried_star, 0);
+        assert_eq!(g.world.as_ref().unwrap().player.star, 0);
     }
 
     #[test]

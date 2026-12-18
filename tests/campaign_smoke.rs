@@ -10,7 +10,7 @@ use super_tank::{FIELD_H, FIELD_W, STAGE_COUNT, TANK_SIZE, TICK};
 fn every_stage_simulates_cleanly() {
     let max = FIELD_W - TANK_SIZE;
     for stage in 0..STAGE_COUNT {
-        let mut w = World::new(stage, 0, 3, false);
+        let mut w = World::new(stage, 0, 3, false, 0);
         let mut ticks = 0u32;
         let mut saw_enemy = false;
         let mut saw_bullet = false;

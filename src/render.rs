@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 
 use macroquad::prelude::*;
 
-use crate::game::{Game, Screen, GAME_OVER_MIN_TIME, STAGE_CLEAR_MIN_TIME};
+use crate::game::{Game, PauseItem, Screen, GAME_OVER_MIN_TIME, STAGE_CLEAR_MIN_TIME};
 use crate::grid::{Cell, Dir, BASE_RING, BASE_X, BASE_Y, SPAWN_POINTS};
 use crate::powerup::PowerUpKind;
 use crate::sprites::{Sprite, Sprites};
@@ -1383,24 +1383,29 @@ fn draw_bottom_strip(game: &Game) {
 // Overlays
 // ---------------------------------------------------------------------------
 
-fn draw_pause_overlay() {
-    draw_rectangle(FIELD_X, FIELD_Y, FIELD_W, FIELD_H, rgba(0, 0, 6, 0.62));
-    draw_text_centered_shadow(
-        FIELD_X + 104.0,
-        FIELD_Y + 84.0,
-        "PAUSED",
-        3.0,
-        C_YELLOW,
-        rgb(96, 32, 12),
-        3.0,
-    );
-    draw_text_centered(
-        FIELD_X + 104.0,
-        FIELD_Y + 120.0,
-        "P / ESC TO RESUME",
-        1.0,
-        C_TEXT,
-    );
+fn draw_pause_overlay(game: &Game, time: f32) {
+    draw_rectangle(0.0, 0.0, VIRTUAL_W, VIRTUAL_H, rgba(0, 0, 6, 0.6));
+    let (bx, by, bw, bh) = (130.0, 58.0, 220.0, 146.0);
+    rect(bx, by, bw, bh, rgb(12, 16, 34));
+    frame_rect(bx, by, bw, bh, 2.0, C_FRAME_OUTER);
+    draw_text_centered_shadow(240.0, 68.0, "PAUSED", 3.0, C_YELLOW, rgb(96, 32, 12), 3.0);
+    rect(150.0, 95.0, 180.0, 1.0, C_PANEL_LINE);
+
+    let blink = ((time * 2.4).floor() as u32).is_multiple_of(2);
+    for (i, item) in PauseItem::ALL.iter().enumerate() {
+        let y = 104.0 + i as f32 * 21.0;
+        let selected = *item == game.pause_item;
+        let color = if selected { C_YELLOW } else { C_TEXT };
+        draw_text_centered(240.0, y, item.label(), 2.0, color);
+        if selected && blink {
+            let w = text_width(item.label(), 2.0);
+            draw_text((240.0 - w * 0.5 - 16.0).round(), y, ">", 2.0, C_YELLOW);
+        }
+    }
+
+    draw_text_centered(240.0, 168.0, game.pause_item.hint(), 1.0, C_TEXT_LABEL);
+    draw_text_centered(240.0, 181.0, "UP/DOWN: SELECT   ENTER: OK", 1.0, C_TEXT_DIM);
+    draw_text_centered(240.0, 191.0, "P / ESC: RESUME", 1.0, C_TEXT_DIM);
 }
 
 fn draw_gameover_overlay(game: &Game, time: f32) {
@@ -1698,7 +1703,7 @@ pub fn draw(game: &Game, sprites: &Sprites, time: f32) {
             draw_hud(game, game.world.as_ref(), sprites);
             draw_bottom_strip(game);
             match game.screen {
-                Screen::Paused => draw_pause_overlay(),
+                Screen::Paused => draw_pause_overlay(game, time),
                 Screen::GameOver => draw_gameover_overlay(game, time),
                 _ => {}
             }
