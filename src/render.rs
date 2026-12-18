@@ -772,7 +772,7 @@ fn powerup_palette(kind: PowerUpKind) -> Pal {
             C_WHITE,
             C_WHITE,
         ],
-        PowerUpKind::Tank => PAL_PLAYER,
+        PowerUpKind::LifeUp => PAL_PLAYER,
         PowerUpKind::Clock => [
             C_BLACK,
             rgb(44, 76, 156),
@@ -1053,6 +1053,12 @@ fn draw_effect(e: &Effect, sprites: &Sprites, fx: f32, fy: f32) {
             draw_text_centered(cx + 1.0, y + 1.0, &text, 1.0, C_BLACK);
             draw_text_centered(cx, y, &text, 1.0, rgb(255, 248, 214));
         }
+        EffectKind::LifePopup => {
+            let cx = (fx + e.x).round();
+            let y = (fy + e.y - 8.0 - p * 10.0).max(fy + 1.0).round();
+            draw_text_centered(cx + 1.0, y + 1.0, "+1 LIFE", 1.0, C_BLACK);
+            draw_text_centered(cx, y, "+1 LIFE", 1.0, rgb(150, 255, 160));
+        }
     }
 }
 
@@ -1268,14 +1274,24 @@ fn draw_hud(game: &Game, w: Option<&World>, sprites: &Sprites) {
     }
     rect(px + 10.0, py + 107.0, PANEL_W - 20.0, 1.0, C_PANEL_LINE);
 
-    // Lives.
+    // Lives. The counter flashes green for a moment after gaining a tank.
     draw_text(px + 10.0, py + 114.0, "LIVES", 1.0, C_TEXT_LABEL);
+    let lives_color = match w {
+        Some(w) if w.lives_flash_t > 0.0 => {
+            if ((w.lives_flash_t * 10.0).floor() as u32).is_multiple_of(2) {
+                rgb(140, 255, 150)
+            } else {
+                C_YELLOW
+            }
+        }
+        _ => C_YELLOW,
+    };
     draw_text_right(
         px + PANEL_W - 10.0,
         py + 110.0,
         &format!("x{}", game.lives),
         2.0,
-        C_YELLOW,
+        lives_color,
     );
 
     // Scores.

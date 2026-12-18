@@ -23,6 +23,8 @@ pub const SHOVEL_TIME: f32 = 15.0;
 pub const CLOCK_TIME: f32 = 8.0;
 /// How long the shovel steel walls keep flickering before reverting.
 pub const SHOVEL_WARN_TIME: f32 = 3.0;
+/// How long the HUD lives counter flashes after gaining a tank.
+pub const LIVES_FLASH_TIME: f32 = 1.8;
 
 /// Player action for one simulation tick.
 #[derive(Clone, Copy, Default, Debug)]
@@ -94,6 +96,8 @@ pub enum EffectKind {
     Spark,
     /// Floating score text centred at `x`, starting at `y`.
     Popup(u32),
+    /// Floating "+1 LIFE" text centred at `x`, starting at `y`.
+    LifePopup,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -146,6 +150,16 @@ impl Effect {
         }
     }
 
+    pub fn life_popup(cx: f32, top_y: f32) -> Self {
+        Self {
+            kind: EffectKind::LifePopup,
+            x: cx,
+            y: top_y,
+            t: 0.0,
+            dur: 0.9,
+        }
+    }
+
     pub fn progress(&self) -> f32 {
         (self.t / self.dur).clamp(0.0, 1.0)
     }
@@ -175,6 +189,8 @@ pub struct World {
     pub bonus_positions: Vec<(f32, f32)>,
     /// Last collected power-up and remaining seconds to show its banner.
     pub pickup_msg: Option<(PowerUpKind, f32)>,
+    /// Seconds left on the "gained a tank" flash of the HUD lives counter.
+    pub lives_flash_t: f32,
     next_id: u32,
 }
 
@@ -209,6 +225,7 @@ impl World {
             events: Vec::new(),
             bonus_positions,
             pickup_msg: None,
+            lives_flash_t: 0.0,
             next_id: 1,
         }
     }
@@ -221,6 +238,9 @@ impl World {
     /// Advance the simulation by one fixed timestep.
     pub fn step(&mut self, dt: f32, input: &PlayerInput) {
         self.time += dt;
+        if self.lives_flash_t > 0.0 {
+            self.lives_flash_t = (self.lives_flash_t - dt).max(0.0);
+        }
         if self.outcome.is_some() {
             self.outcome_t += dt;
             self.update_effects(dt);
@@ -411,10 +431,7 @@ impl World {
                 self.set_ring_avoiding_tanks(Cell::Steel);
                 self.events.push(Sfx::PowerPickup);
             }
-            PowerUpKind::Tank => {
-                self.lives += 1;
-                self.events.push(Sfx::LifeUp);
-            }
+            PowerUpKind::LifeUp => self.gain_life(),
             PowerUpKind::Clock => {
                 self.freeze_t = CLOCK_TIME;
                 self.events.push(Sfx::PowerPickup);
@@ -453,13 +470,22 @@ impl World {
         self.effects.retain(|e| e.t < e.dur);
     }
 
+    /// Grant one tank, with HUD flash, "+1 LIFE" popup and jingle. Shared by
+    /// the Life Up power-up and the one-time 20,000-point bonus.
+    fn gain_life(&mut self) {
+        self.lives += 1;
+        self.lives_flash_t = LIVES_FLASH_TIME;
+        let (cx, top) = (self.player.tank.cx(), self.player.tank.y);
+        self.effects.push(Effect::life_popup(cx, top));
+        self.events.push(Sfx::LifeUp);
+    }
+
     /// Add points and grant the one-time extra life at `EXTRA_LIFE_SCORE`.
     pub(crate) fn add_score(&mut self, pts: u32) {
         self.score += pts;
         if !self.extra_life_given && self.score >= EXTRA_LIFE_SCORE {
             self.extra_life_given = true;
-            self.lives += 1;
-            self.events.push(Sfx::LifeUp);
+            self.gain_life();
         }
     }
 
@@ -982,7 +1008,7 @@ mod tests {
     #[test]
     fn extra_tank_powerup_and_extra_life_threshold() {
         let mut w = open_world();
-        w.apply_powerup(PowerUpKind::Tank);
+        w.apply_powerup(PowerUpKind::LifeUp);
         assert_eq!(w.lives, 4);
         w.score = EXTRA_LIFE_SCORE - 50;
         w.add_score(100);
@@ -1080,6 +1106,53 @@ mod tests {
         }
         assert!(w.player.active(), "respawns once the square is clear");
         assert!(w.player.shield_t > 0.0);
+    }
+
+    #[test]
+    fn life_up_powerup_adds_a_life_with_visible_feedback() {
+        let mut w = open_world();
+        w.powerup = Some(PowerUp {
+            kind: PowerUpKind::LifeUp,
+            x: 32.0,
+            y: 176.0,
+            t: 0.0,
+        });
+        w.player.tank.x = 32.0;
+        w.player.tank.y = 190.0;
+        w.player.tank.dir = Dir::Up;
+        for _ in 0..40 {
+            w.step(
+                1.0 / 60.0,
+                &PlayerInput {
+                    dir: Some(Dir::Up),
+                    fire: false,
+                },
+            );
+            if w.powerup.is_none() {
+                break;
+            }
+        }
+        assert!(w.powerup.is_none(), "driving over Life Up collects it");
+        assert_eq!(w.lives, 4, "Life Up grants one extra tank");
+        assert_eq!(w.pickup_msg.map(|(k, _)| k), Some(PowerUpKind::LifeUp));
+        assert_eq!(PowerUpKind::LifeUp.name(), "LIFE UP");
+        assert!(w.lives_flash_t > 0.0, "HUD lives counter flashes");
+        assert!(w.events.contains(&Sfx::LifeUp), "life-up jingle plays");
+        assert!(
+            w.effects
+                .iter()
+                .any(|e| matches!(e.kind, EffectKind::LifePopup)),
+            "the +1 LIFE popup appears above the player"
+        );
+        // The flash timer runs out again.
+        for _ in 0..(LIVES_FLASH_TIME * 60.0 + 5.0) as usize {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+        }
+        assert_eq!(w.lives_flash_t, 0.0);
+        assert!(!w
+            .effects
+            .iter()
+            .any(|e| matches!(e.kind, EffectKind::LifePopup)));
     }
 
     #[test]

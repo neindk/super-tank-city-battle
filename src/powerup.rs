@@ -6,7 +6,8 @@ pub enum PowerUpKind {
     Grenade,
     Helmet,
     Shovel,
-    Tank,
+    /// Tank icon: grants one extra tank ("+1 LIFE").
+    LifeUp,
     Clock,
 }
 
@@ -16,7 +17,7 @@ impl PowerUpKind {
         PowerUpKind::Grenade,
         PowerUpKind::Helmet,
         PowerUpKind::Shovel,
-        PowerUpKind::Tank,
+        PowerUpKind::LifeUp,
         PowerUpKind::Clock,
     ];
 
@@ -30,7 +31,7 @@ impl PowerUpKind {
             PowerUpKind::Grenade => "GRENADE",
             PowerUpKind::Helmet => "HELMET",
             PowerUpKind::Shovel => "SHOVEL",
-            PowerUpKind::Tank => "EXTRA TANK",
+            PowerUpKind::LifeUp => "LIFE UP",
             PowerUpKind::Clock => "CLOCK",
         }
     }

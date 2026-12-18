@@ -418,7 +418,7 @@ pub struct Sprites {
     pub mini_tank: Sprite,
     pub base: Sprite,
     pub base_dead: Sprite,
-    /// Indexed by `PowerUpKind as usize`: Star, Grenade, Helmet, Shovel, Tank, Clock.
+    /// Indexed by `PowerUpKind as usize`: Star, Grenade, Helmet, Shovel, Life Up (tank), Clock.
     pub powerups: [Sprite; 6],
     pub explosion: [Sprite; 4],
     pub spawn_flash: Sprite,
