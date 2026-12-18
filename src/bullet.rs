@@ -166,12 +166,8 @@ pub fn update_bullets(w: &mut World, dt: f32) {
                 let t = &w.player.tank;
                 if rects_overlap(bx, by, 8.0, 8.0, t.x, t.y, 16.0, 16.0) {
                     dead[bi] = true;
-                    if w.player.shield_t > 0.0 {
-                        w.effects.push(Effect::spark(b.x, b.y));
-                        w.events.push(Sfx::SteelHit);
-                    } else {
-                        w.kill_player();
-                    }
+                    // Shield / fire-power downgrade / life loss are resolved there.
+                    w.hit_player(b.x, b.y);
                     break;
                 }
             }

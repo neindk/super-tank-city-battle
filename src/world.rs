@@ -19,6 +19,9 @@ use crate::{
 
 /// Timers for temporary power-ups.
 pub const HELMET_TIME: f32 = 10.0;
+/// Brief mercy shield granted when an enemy shell knocks the fire power down
+/// one level instead of costing a life.
+pub const POWER_HIT_SHIELD: f32 = 1.2;
 pub const SHOVEL_TIME: f32 = 15.0;
 pub const CLOCK_TIME: f32 = 8.0;
 /// How long the shovel steel walls keep flickering before reverting.
@@ -98,6 +101,8 @@ pub enum EffectKind {
     Popup(u32),
     /// Floating "+1 LIFE" text centred at `x`, starting at `y`.
     LifePopup,
+    /// Floating "-1 POWER" text centred at `x`, starting at `y`.
+    PowerDownPopup,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -153,6 +158,16 @@ impl Effect {
     pub fn life_popup(cx: f32, top_y: f32) -> Self {
         Self {
             kind: EffectKind::LifePopup,
+            x: cx,
+            y: top_y,
+            t: 0.0,
+            dur: 0.9,
+        }
+    }
+
+    pub fn power_down_popup(cx: f32, top_y: f32) -> Self {
+        Self {
+            kind: EffectKind::PowerDownPopup,
             x: cx,
             y: top_y,
             t: 0.0,
@@ -523,7 +538,35 @@ impl World {
         }
     }
 
-    /// An enemy shell hit the player while no shield is active.
+    /// An enemy shell reached an unshielded player.
+    ///
+    /// While the tank has increased fire power (at least one star), a hit does
+    /// not cost a life: it knocks the fire power down one level instead and
+    /// grants a brief mercy shield. Only at base fire power does a hit destroy
+    /// the tank and cost a life.
+    pub(crate) fn hit_player(&mut self, bx: f32, by: f32) {
+        if !self.player.active() || self.outcome.is_some() {
+            return;
+        }
+        if self.player.shield_t > 0.0 {
+            // Shield (helmet, respawn or post-downgrade) absorbs the shell.
+            self.effects.push(Effect::spark(bx, by));
+            self.events.push(Sfx::SteelHit);
+            return;
+        }
+        if self.player.star > 0 {
+            self.player.star -= 1;
+            self.player.shield_t = POWER_HIT_SHIELD;
+            let (cx, top) = (self.player.tank.cx(), self.player.tank.y);
+            self.effects.push(Effect::spark(bx, by));
+            self.effects.push(Effect::power_down_popup(cx, top));
+            self.events.push(Sfx::PowerDown);
+            return;
+        }
+        self.kill_player();
+    }
+
+    /// Destroy the player's tank and consume one life (no shield, no stars).
     pub(crate) fn kill_player(&mut self) {
         if !self.player.active() || self.outcome.is_some() {
             return;
@@ -925,6 +968,66 @@ mod tests {
         w.kill_player();
         assert_eq!(w.outcome, Some(Outcome::OutOfLives));
         assert_eq!(w.lives, 0);
+    }
+
+    #[test]
+    fn upgraded_player_loses_fire_power_instead_of_a_life() {
+        let mut w = open_world();
+        w.player.star = 2;
+        w.player.shield_t = 0.0;
+
+        // Helper: fire an enemy shell straight into the player's tank.
+        let fire_at_player = |w: &mut World| {
+            let (cx, cy) = (w.player.tank.cx(), w.player.tank.cy());
+            w.bullets
+                .push(Bullet::new(cx, cy, Dir::Up, 100.0, 9001, false, 0));
+            w.step(1.0 / 60.0, &PlayerInput::default());
+        };
+
+        // First hit: 2 stars -> 1 star, no life lost.
+        fire_at_player(&mut w);
+        assert_eq!(w.player.star, 1, "fire power drops by one level");
+        assert_eq!(
+            w.lives, 3,
+            "life is not decreased while fire power is upgraded"
+        );
+        assert!(w.player.active());
+        assert!(
+            (w.player.shield_t - POWER_HIT_SHIELD).abs() < 1e-3,
+            "brief mercy shield"
+        );
+        assert!(w.events.contains(&Sfx::PowerDown));
+        assert!(w
+            .effects
+            .iter()
+            .any(|e| matches!(e.kind, EffectKind::PowerDownPopup)));
+
+        // A follow-up shell during the mercy shield is absorbed for free.
+        fire_at_player(&mut w);
+        assert_eq!(w.player.star, 1);
+        assert_eq!(w.lives, 3);
+
+        // Wait out the shield, then the next hit takes the last star (1 -> 0).
+        for _ in 0..(POWER_HIT_SHIELD * 60.0 + 5.0) as usize {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+        }
+        assert_eq!(w.player.shield_t, 0.0);
+        fire_at_player(&mut w);
+        assert_eq!(w.player.star, 0);
+        assert_eq!(w.lives, 3);
+        assert!(w.player.active());
+
+        // At base fire power (0 stars) a hit now costs a life as usual.
+        for _ in 0..(POWER_HIT_SHIELD * 60.0 + 5.0) as usize {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+        }
+        fire_at_player(&mut w);
+        assert!(
+            !w.player.active(),
+            "no stars left: the hit destroys the tank"
+        );
+        assert_eq!(w.lives, 2);
+        assert!(w.player.respawn_t.is_some());
     }
 
     #[test]

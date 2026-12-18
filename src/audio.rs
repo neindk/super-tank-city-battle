@@ -18,6 +18,7 @@ pub enum Sfx {
     PowerSpawn,
     PowerPickup,
     LifeUp,
+    PowerDown,
     StageStart,
     StageClear,
     GameOver,
@@ -26,7 +27,7 @@ pub enum Sfx {
     MenuSelect,
 }
 
-pub const ALL_SFX: [Sfx; 17] = [
+pub const ALL_SFX: [Sfx; 18] = [
     Sfx::Shoot,
     Sfx::EnemyShoot,
     Sfx::BrickHit,
@@ -38,6 +39,7 @@ pub const ALL_SFX: [Sfx; 17] = [
     Sfx::PowerSpawn,
     Sfx::PowerPickup,
     Sfx::LifeUp,
+    Sfx::PowerDown,
     Sfx::StageStart,
     Sfx::StageClear,
     Sfx::GameOver,
@@ -217,6 +219,10 @@ pub fn synth(sfx: Sfx) -> Vec<u8> {
                 ],
                 0.42,
             );
+        }
+        Sfx::PowerDown => {
+            // Fire power downgraded: descending "power lost" blip.
+            s.seq(&[(659.0, 0.06), (523.0, 0.06), (392.0, 0.14)], 0.4);
         }
         Sfx::StageStart => {
             s.seq(

@@ -1059,6 +1059,12 @@ fn draw_effect(e: &Effect, sprites: &Sprites, fx: f32, fy: f32) {
             draw_text_centered(cx + 1.0, y + 1.0, "+1 LIFE", 1.0, C_BLACK);
             draw_text_centered(cx, y, "+1 LIFE", 1.0, rgb(150, 255, 160));
         }
+        EffectKind::PowerDownPopup => {
+            let cx = (fx + e.x).round();
+            let y = (fy + e.y - 8.0 - p * 10.0).max(fy + 1.0).round();
+            draw_text_centered(cx + 1.0, y + 1.0, "-1 POWER", 1.0, C_BLACK);
+            draw_text_centered(cx, y, "-1 POWER", 1.0, rgb(255, 176, 96));
+        }
     }
 }
 

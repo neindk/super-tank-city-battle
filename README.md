@@ -19,10 +19,10 @@ tanks per stage across 35 original stages — solo, with a keyboard, in crisp pi
   (26×26 destructible 8 px sub-cells, so brick walls crumble piece by piece).
 - **Four enemy classes** — Basic, Fast, Power and Armor (4 hits, changes colour as it wears down),
   with spawn-flash warnings and flashing bonus carriers.
-- **Six power-ups** from flashing carriers: Star (faster shells → twin shells → shells break steel),
-  Grenade (clears the field), Helmet (shield), Shovel (turns the base wall to steel), **Life Up**
-  (tank icon: +1 tank for the stage, with a `+1 LIFE` popup and HUD counter flash) and Clock
-  (freezes enemies).
+- **Six power-ups** from flashing carriers: Star (faster shells → twin shells → shells break steel;
+  each star level also absorbs one enemy hit), Grenade (clears the field), Helmet (shield),
+  Shovel (turns the base wall to steel), **Life Up** (tank icon: +1 tank for the stage, with a
+  `+1 LIFE` popup and HUD counter flash) and Clock (freezes enemies).
 - **Full game flow** — title, stage intro with enemy roster preview, play, pause, stage-clear
   tally, game over and a victory screen, plus a persistent high score.
 - **Pixel-perfect FHD** — everything renders on a 480×270 virtual canvas that integer-scales to
@@ -93,11 +93,15 @@ To build just for the current machine: `cargo build --release`, then run
   hits). The 4th, 11th and 18th enemy of each stage flash red/white and drop a power-up when
   destroyed. At most 4 enemies are active at once; they enter from three spawn points on the top
   edge after a short star flash.
-- **Power-ups:** Star (upgrade, max 3), Grenade (destroys every active enemy), Helmet (10 s
-  shield), Shovel (base wall becomes steel for 15 s, flashing before it reverts), **Life Up**
-  (tank icon: +1 tank — a `+1 LIFE` popup appears and the LIVES counter flashes) and Clock
-  (freezes enemies for 8 s). New drops replace any power-up already on the field. Pick them up
-  by driving over them.
+- **Fire power shields you from a hit:** while your tank has increased fire power (1+ stars), an
+  enemy shell does **not** decrease your lives. Instead it knocks your fire power down one level
+  (`-1 POWER` popup, descending jingle) and gives a brief 1.2 s shield. Only at base fire power
+  (0 stars) does a hit destroy your tank and cost a life. On death the star level resets to 0.
+- **Power-ups:** Star (upgrade, max 3; also absorbs hits as above), Grenade (destroys every active
+  enemy), Helmet (10 s shield), Shovel (base wall becomes steel for 15 s, flashing before it
+  reverts), **Life Up** (tank icon: +1 tank — a `+1 LIFE` popup appears and the LIVES counter
+  flashes) and Clock (freezes enemies for 8 s). New drops replace any power-up already on the
+  field. Pick them up by driving over them.
 - **Scoring:** points for every kill, a per-stage tally screen with the breakdown, and a high
   score saved in the per-user data directory: `~/Library/Application Support/SuperTankCityBattle/`
   on macOS, `%APPDATA%\SuperTankCityBattle\` on Windows, `~/.local/share/super-tank-city-battle/`
@@ -175,7 +179,7 @@ src/
   rng.rs       Deterministic xorshift RNG
   sprites.rs   Palette-indexed pixel art (tanks, eagle, power-ups, explosions, …)
   render.rs    Virtual-canvas renderer: bitmap font, terrain, HUD, overlays, screens
-  audio.rs     Chiptune-style WAV synthesis for all 17 sound effects
+  audio.rs     Chiptune-style WAV synthesis for all 18 sound effects
 stages/        Stage data (26×26 maps + 20-enemy roster header)
 tools/
   gen_stages.py  Generator for the 35 campaign stages (validates tank connectivity)
