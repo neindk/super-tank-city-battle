@@ -44,7 +44,8 @@ pub const STAGE_TEXTS: [&str; STAGE_COUNT] = [
 
 /// Parse and return stage `index` (0-based). Panics only if the embedded data is broken.
 pub fn load_stage(index: usize) -> Stage {
-    parse_stage(STAGE_TEXTS[index]).unwrap_or_else(|e| panic!("embedded stage {} is invalid: {e}", index + 1))
+    parse_stage(STAGE_TEXTS[index])
+        .unwrap_or_else(|e| panic!("embedded stage {} is invalid: {e}", index + 1))
 }
 
 #[cfg(test)]
@@ -61,9 +62,18 @@ mod tests {
             assert_eq!(st.grid.get(11, 23), Cell::Brick, "stage {} ring", i + 1);
             assert_eq!(st.roster.len(), 20);
             // The opening enemies are basic (up to three) for a gentle start.
-            let basics = st.roster.iter().filter(|k| **k == crate::tank::TankKind::Basic).count();
-            for k in 0..basics.min(3) {
-                assert_eq!(st.roster[k], crate::tank::TankKind::Basic, "stage {} opening", i + 1);
+            let basics = st
+                .roster
+                .iter()
+                .filter(|k| **k == crate::tank::TankKind::Basic)
+                .count();
+            for kind in st.roster.iter().take(basics.min(3)) {
+                assert_eq!(
+                    *kind,
+                    crate::tank::TankKind::Basic,
+                    "stage {} opening",
+                    i + 1
+                );
             }
         }
     }

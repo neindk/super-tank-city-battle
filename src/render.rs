@@ -14,10 +14,10 @@ use crate::powerup::PowerUpKind;
 use crate::sprites::{Sprite, Sprites};
 use crate::stage::BONUS_INDICES;
 use crate::tank::TankKind;
-use crate::world::{Effect, EffectKind, Outcome, World, CLOCK_TIME, HELMET_TIME, SHOVEL_TIME, SHOVEL_WARN_TIME};
-use crate::{
-    CELL, ENEMIES_PER_STAGE, FIELD_H, FIELD_W, GRID_N, STAGE_COUNT, VIRTUAL_H, VIRTUAL_W,
+use crate::world::{
+    Effect, EffectKind, Outcome, World, CLOCK_TIME, HELMET_TIME, SHOVEL_TIME, SHOVEL_WARN_TIME,
 };
+use crate::{CELL, ENEMIES_PER_STAGE, FIELD_H, FIELD_W, STAGE_COUNT, VIRTUAL_H, VIRTUAL_W};
 
 // ---------------------------------------------------------------------------
 // Layout (virtual pixels)
@@ -32,7 +32,10 @@ pub const PANEL_H: f32 = 208.0;
 
 /// Integer-scaled viewport `(x, y, w, h)` in framebuffer pixels.
 pub fn viewport_for(screen_w: f32, screen_h: f32) -> (i32, i32, i32, i32) {
-    let s = (screen_w / VIRTUAL_W).floor().min((screen_h / VIRTUAL_H).floor()).max(1.0);
+    let s = (screen_w / VIRTUAL_W)
+        .floor()
+        .min((screen_h / VIRTUAL_H).floor())
+        .max(1.0);
     let w = (VIRTUAL_W * s) as i32;
     let h = (VIRTUAL_H * s) as i32;
     (
@@ -115,58 +118,318 @@ const C_ICE_MID: Color = rgb(132, 176, 228);
 // ---------------------------------------------------------------------------
 
 const FONT_DATA: &[(char, [&str; 7])] = &[
-    ('A', [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"]),
-    ('B', ["####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."]),
-    ('C', [".####", "#....", "#....", "#....", "#....", "#....", ".####"]),
-    ('D', ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."]),
-    ('E', ["#####", "#....", "#....", "####.", "#....", "#....", "#####"]),
-    ('F', ["#####", "#....", "#....", "####.", "#....", "#....", "#...."]),
-    ('G', [".####", "#....", "#....", "#.###", "#...#", "#...#", ".###."]),
-    ('H', ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"]),
-    ('I', ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"]),
-    ('J', ["..###", "....#", "....#", "....#", "....#", "#...#", ".###."]),
-    ('K', ["#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"]),
-    ('L', ["#....", "#....", "#....", "#....", "#....", "#....", "#####"]),
-    ('M', ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"]),
-    ('N', ["#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"]),
-    ('O', [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."]),
-    ('P', ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."]),
-    ('Q', [".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"]),
-    ('R', ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"]),
-    ('S', [".####", "#....", "#....", ".###.", "....#", "....#", "####."]),
-    ('T', ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."]),
-    ('U', ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."]),
-    ('V', ["#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."]),
-    ('W', ["#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"]),
-    ('X', ["#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"]),
-    ('Y', ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."]),
-    ('Z', ["#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"]),
-    ('0', [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."]),
-    ('1', ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."]),
-    ('2', [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"]),
-    ('3', ["####.", "....#", "....#", ".###.", "....#", "....#", "####."]),
-    ('4', ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."]),
-    ('5', ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."]),
-    ('6', [".###.", "#....", "#....", "####.", "#...#", "#...#", ".###."]),
-    ('7', ["#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."]),
-    ('8', [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."]),
-    ('9', [".###.", "#...#", "#...#", ".####", "....#", "....#", ".###."]),
-    (' ', [".....", ".....", ".....", ".....", ".....", ".....", "....."]),
-    ('.', [".....", ".....", ".....", ".....", ".....", ".##..", ".##.."]),
-    (',', [".....", ".....", ".....", ".....", ".##..", ".##..", ".#..."]),
-    (':', [".....", "..#..", "..#..", ".....", "..#..", "..#..", "....."]),
-    ('-', [".....", ".....", ".....", ".###.", ".....", ".....", "....."]),
-    ('!', ["..#..", "..#..", "..#..", "..#..", "..#..", ".....", "..#.."]),
-    ('?', [".###.", "#...#", "....#", "...#.", "..#..", ".....", "..#.."]),
-    ('/', ["....#", "...#.", "...#.", "..#..", ".#...", ".#...", "#...."]),
-    ('+', [".....", "..#..", "..#..", "#####", "..#..", "..#..", "....."]),
-    ('=', [".....", ".....", "#####", ".....", "#####", ".....", "....."]),
-    ('(', ["...#.", "..#..", ".#...", ".#...", ".#...", "..#..", "...#."]),
-    (')', [".#...", "..#..", "...#.", "...#.", "...#.", "..#..", ".#..."]),
-    ('>', ["#....", ".#...", "..#..", "...#.", "..#..", ".#...", "#...."]),
-    ('<', ["....#", "...#.", "..#..", ".#...", "..#..", "...#.", "....#"]),
-    ('\'', ["..#..", "..#..", ".....", ".....", ".....", ".....", "....."]),
-    ('*', [".....", "#.#.#", ".###.", "#####", ".###.", "#.#.#", "....."]),
+    (
+        'A',
+        [
+            ".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#",
+        ],
+    ),
+    (
+        'B',
+        [
+            "####.", "#...#", "#...#", "####.", "#...#", "#...#", "####.",
+        ],
+    ),
+    (
+        'C',
+        [
+            ".####", "#....", "#....", "#....", "#....", "#....", ".####",
+        ],
+    ),
+    (
+        'D',
+        [
+            "####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####.",
+        ],
+    ),
+    (
+        'E',
+        [
+            "#####", "#....", "#....", "####.", "#....", "#....", "#####",
+        ],
+    ),
+    (
+        'F',
+        [
+            "#####", "#....", "#....", "####.", "#....", "#....", "#....",
+        ],
+    ),
+    (
+        'G',
+        [
+            ".####", "#....", "#....", "#.###", "#...#", "#...#", ".###.",
+        ],
+    ),
+    (
+        'H',
+        [
+            "#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#",
+        ],
+    ),
+    (
+        'I',
+        [
+            "#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####",
+        ],
+    ),
+    (
+        'J',
+        [
+            "..###", "....#", "....#", "....#", "....#", "#...#", ".###.",
+        ],
+    ),
+    (
+        'K',
+        [
+            "#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#",
+        ],
+    ),
+    (
+        'L',
+        [
+            "#....", "#....", "#....", "#....", "#....", "#....", "#####",
+        ],
+    ),
+    (
+        'M',
+        [
+            "#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#",
+        ],
+    ),
+    (
+        'N',
+        [
+            "#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#",
+        ],
+    ),
+    (
+        'O',
+        [
+            ".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###.",
+        ],
+    ),
+    (
+        'P',
+        [
+            "####.", "#...#", "#...#", "####.", "#....", "#....", "#....",
+        ],
+    ),
+    (
+        'Q',
+        [
+            ".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#",
+        ],
+    ),
+    (
+        'R',
+        [
+            "####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#",
+        ],
+    ),
+    (
+        'S',
+        [
+            ".####", "#....", "#....", ".###.", "....#", "....#", "####.",
+        ],
+    ),
+    (
+        'T',
+        [
+            "#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#..",
+        ],
+    ),
+    (
+        'U',
+        [
+            "#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###.",
+        ],
+    ),
+    (
+        'V',
+        [
+            "#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#..",
+        ],
+    ),
+    (
+        'W',
+        [
+            "#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#",
+        ],
+    ),
+    (
+        'X',
+        [
+            "#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#",
+        ],
+    ),
+    (
+        'Y',
+        [
+            "#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#..",
+        ],
+    ),
+    (
+        'Z',
+        [
+            "#####", "....#", "...#.", "..#..", ".#...", "#....", "#####",
+        ],
+    ),
+    (
+        '0',
+        [
+            ".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###.",
+        ],
+    ),
+    (
+        '1',
+        [
+            "..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###.",
+        ],
+    ),
+    (
+        '2',
+        [
+            ".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####",
+        ],
+    ),
+    (
+        '3',
+        [
+            "####.", "....#", "....#", ".###.", "....#", "....#", "####.",
+        ],
+    ),
+    (
+        '4',
+        [
+            "...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#.",
+        ],
+    ),
+    (
+        '5',
+        [
+            "#####", "#....", "####.", "....#", "....#", "#...#", ".###.",
+        ],
+    ),
+    (
+        '6',
+        [
+            ".###.", "#....", "#....", "####.", "#...#", "#...#", ".###.",
+        ],
+    ),
+    (
+        '7',
+        [
+            "#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#...",
+        ],
+    ),
+    (
+        '8',
+        [
+            ".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###.",
+        ],
+    ),
+    (
+        '9',
+        [
+            ".###.", "#...#", "#...#", ".####", "....#", "....#", ".###.",
+        ],
+    ),
+    (
+        ' ',
+        [
+            ".....", ".....", ".....", ".....", ".....", ".....", ".....",
+        ],
+    ),
+    (
+        '.',
+        [
+            ".....", ".....", ".....", ".....", ".....", ".##..", ".##..",
+        ],
+    ),
+    (
+        ',',
+        [
+            ".....", ".....", ".....", ".....", ".##..", ".##..", ".#...",
+        ],
+    ),
+    (
+        ':',
+        [
+            ".....", "..#..", "..#..", ".....", "..#..", "..#..", ".....",
+        ],
+    ),
+    (
+        '-',
+        [
+            ".....", ".....", ".....", ".###.", ".....", ".....", ".....",
+        ],
+    ),
+    (
+        '!',
+        [
+            "..#..", "..#..", "..#..", "..#..", "..#..", ".....", "..#..",
+        ],
+    ),
+    (
+        '?',
+        [
+            ".###.", "#...#", "....#", "...#.", "..#..", ".....", "..#..",
+        ],
+    ),
+    (
+        '/',
+        [
+            "....#", "...#.", "...#.", "..#..", ".#...", ".#...", "#....",
+        ],
+    ),
+    (
+        '+',
+        [
+            ".....", "..#..", "..#..", "#####", "..#..", "..#..", ".....",
+        ],
+    ),
+    (
+        '=',
+        [
+            ".....", ".....", "#####", ".....", "#####", ".....", ".....",
+        ],
+    ),
+    (
+        '(',
+        [
+            "...#.", "..#..", ".#...", ".#...", ".#...", "..#..", "...#.",
+        ],
+    ),
+    (
+        ')',
+        [
+            ".#...", "..#..", "...#.", "...#.", "...#.", "..#..", ".#...",
+        ],
+    ),
+    (
+        '>',
+        [
+            "#....", ".#...", "..#..", "...#.", "..#..", ".#...", "#....",
+        ],
+    ),
+    (
+        '<',
+        [
+            "....#", "...#.", "..#..", ".#...", "..#..", "...#.", "....#",
+        ],
+    ),
+    (
+        '\'',
+        [
+            "..#..", "..#..", ".....", ".....", ".....", ".....", ".....",
+        ],
+    ),
+    (
+        '*',
+        [
+            ".....", "#.#.#", ".###.", "#####", ".###.", "#.#.#", ".....",
+        ],
+    ),
 ];
 
 fn glyph_rows(c: char) -> Option<[u8; 7]> {
@@ -235,19 +498,47 @@ pub fn draw_text(x: f32, y: f32, text: &str, scale: f32, color: Color) {
 }
 
 pub fn draw_text_centered(cx: f32, y: f32, text: &str, scale: f32, color: Color) {
-    draw_text((cx - text_width(text, scale) * 0.5).round(), y, text, scale, color);
+    draw_text(
+        (cx - text_width(text, scale) * 0.5).round(),
+        y,
+        text,
+        scale,
+        color,
+    );
 }
 
 pub fn draw_text_right(right_x: f32, y: f32, text: &str, scale: f32, color: Color) {
-    draw_text((right_x - text_width(text, scale)).round(), y, text, scale, color);
+    draw_text(
+        (right_x - text_width(text, scale)).round(),
+        y,
+        text,
+        scale,
+        color,
+    );
 }
 
-pub fn draw_text_shadow(x: f32, y: f32, text: &str, scale: f32, color: Color, shadow: Color, offset: f32) {
+pub fn draw_text_shadow(
+    x: f32,
+    y: f32,
+    text: &str,
+    scale: f32,
+    color: Color,
+    shadow: Color,
+    offset: f32,
+) {
     draw_text(x + offset, y + offset, text, scale, shadow);
     draw_text(x, y, text, scale, color);
 }
 
-pub fn draw_text_centered_shadow(cx: f32, y: f32, text: &str, scale: f32, color: Color, shadow: Color, offset: f32) {
+pub fn draw_text_centered_shadow(
+    cx: f32,
+    y: f32,
+    text: &str,
+    scale: f32,
+    color: Color,
+    shadow: Color,
+    offset: f32,
+) {
     let x = (cx - text_width(text, scale) * 0.5).round();
     draw_text_shadow(x, y, text, scale, color, shadow, offset);
 }
@@ -423,9 +714,9 @@ fn powerup_palette(kind: PowerUpKind) -> Pal {
         ],
         PowerUpKind::Grenade => [
             C_BLACK,
-            rgb(26, 30, 46),
-            rgb(106, 116, 144),
-            rgb(232, 238, 252),
+            rgb(44, 52, 86),
+            rgb(110, 126, 168),
+            rgb(234, 242, 255),
             rgb(248, 128, 48),
             rgb(248, 224, 80),
             C_WHITE,
@@ -645,8 +936,12 @@ fn draw_ice_cell(x: f32, y: f32, cx: usize, cy: usize) {
 // ---------------------------------------------------------------------------
 
 fn draw_shield(x: f32, y: f32, time: f32) {
-    let on = ((time * 12.0).floor() as u32) % 2 == 0;
-    let c = if on { rgb(120, 224, 255) } else { rgb(255, 255, 255) };
+    let on = ((time * 12.0).floor() as u32).is_multiple_of(2);
+    let c = if on {
+        rgb(120, 224, 255)
+    } else {
+        rgb(255, 255, 255)
+    };
     let x0 = (x - 2.0).round();
     let y0 = (y - 2.0).round();
     rect(x0 + 2.0, y0, 16.0, 1.0, c);
@@ -680,7 +975,13 @@ fn draw_effect(e: &Effect, sprites: &Sprites, fx: f32, fy: f32) {
     match e.kind {
         EffectKind::Explosion => {
             let frame = ((p * 4.0).floor() as usize).min(3);
-            draw_sprite(&sprites.explosion[frame], fx + e.x, fy + e.y, &PAL_EXPLOSION, 1.0);
+            draw_sprite(
+                &sprites.explosion[frame],
+                fx + e.x,
+                fy + e.y,
+                &PAL_EXPLOSION,
+                1.0,
+            );
         }
         EffectKind::BigExplosion => {
             // Seven staggered puffs spread over the 48x48 area around the base.
@@ -718,7 +1019,7 @@ fn draw_effect(e: &Effect, sprites: &Sprites, fx: f32, fy: f32) {
         EffectKind::Popup(pts) => {
             let text = pts.to_string();
             let cx = (fx + e.x).round();
-            let y = (fy + e.y - p * 10.0).round();
+            let y = (fy + e.y - p * 10.0).max(fy + 1.0).round();
             draw_text_centered(cx + 1.0, y + 1.0, &text, 1.0, C_BLACK);
             draw_text_centered(cx, y, &text, 1.0, rgb(255, 248, 214));
         }
@@ -729,10 +1030,9 @@ fn draw_effect(e: &Effect, sprites: &Sprites, fx: f32, fy: f32) {
 pub fn draw_world(w: &World, sprites: &Sprites, fx: f32, fy: f32, time: f32) {
     // Pass 1: everything except trees.
     let warn = w.shovel_t > 0.0 && w.shovel_t <= SHOVEL_WARN_TIME;
-    let steel_phase = ((time * 8.0).floor() as u32) % 2 == 0;
-    for cy in 0..GRID_N {
-        for cx in 0..GRID_N {
-            let cell = w.grid.cells[cy][cx];
+    let steel_phase = ((time * 8.0).floor() as u32).is_multiple_of(2);
+    for (cy, row) in w.grid.cells.iter().enumerate() {
+        for (cx, &cell) in row.iter().enumerate() {
             let x = fx + cx as f32 * CELL;
             let y = fy + cy as f32 * CELL;
             match cell {
@@ -755,20 +1055,30 @@ pub fn draw_world(w: &World, sprites: &Sprites, fx: f32, fy: f32, time: f32) {
     if w.base_alive {
         draw_sprite(&sprites.base, fx + BASE_X, fy + BASE_Y, &PAL_BASE, 1.0);
     } else {
-        draw_sprite(&sprites.base_dead, fx + BASE_X, fy + BASE_Y, &PAL_BASE_DEAD, 1.0);
+        draw_sprite(
+            &sprites.base_dead,
+            fx + BASE_X,
+            fy + BASE_Y,
+            &PAL_BASE_DEAD,
+            1.0,
+        );
     }
 
     // Enemy spawn flash.
     if let Some(p) = &w.spawner.pending {
         let (sx, sy) = SPAWN_POINTS[p.point];
-        let white = ((p.t * 14.0).floor() as u32) % 2 == 0;
-        let pal = if white { &PAL_FLASH_WHITE_SOLID } else { &PAL_FLASH_RED_SOLID };
+        let white = ((p.t * 14.0).floor() as u32).is_multiple_of(2);
+        let pal = if white {
+            &PAL_FLASH_WHITE_SOLID
+        } else {
+            &PAL_FLASH_RED_SOLID
+        };
         draw_sprite(&sprites.spawn_flash, fx + sx, fy + sy, pal, 1.0);
     }
 
     // Power-up.
     if let Some(p) = &w.powerup {
-        let visible = p.t > 2.2 || ((p.t * 9.0).floor() as u32) % 2 == 0;
+        let visible = p.t > 2.2 || ((p.t * 9.0).floor() as u32).is_multiple_of(2);
         if visible {
             draw_sprite(
                 &sprites.powerups[p.kind as usize],
@@ -817,7 +1127,13 @@ pub fn draw_world(w: &World, sprites: &Sprites, fx: f32, fy: f32, time: f32) {
         } else {
             tank_palette(t.kind, t.hp, 0)
         };
-        draw_sprite(&sprites.tank[frame][t.dir.index()], fx + t.x, fy + t.y, &pal, 1.0);
+        draw_sprite(
+            &sprites.tank[frame][t.dir.index()],
+            fx + t.x,
+            fy + t.y,
+            &pal,
+            1.0,
+        );
     }
 
     // Shells.
@@ -831,9 +1147,9 @@ pub fn draw_world(w: &World, sprites: &Sprites, fx: f32, fy: f32, time: f32) {
     }
 
     // Pass 2: trees drawn over tanks (tanks hide under foliage).
-    for cy in 0..GRID_N {
-        for cx in 0..GRID_N {
-            if w.grid.cells[cy][cx] == Cell::Trees {
+    for (cy, row) in w.grid.cells.iter().enumerate() {
+        for (cx, &cell) in row.iter().enumerate() {
+            if cell == Cell::Trees {
                 draw_trees_cell(fx + cx as f32 * CELL, fy + cy as f32 * CELL, cx, cy);
             }
         }
@@ -851,7 +1167,13 @@ fn draw_frame() {
 }
 
 fn draw_header() {
-    draw_text_centered(240.0, 9.0, "SUPER TANK CITY BATTLE", 1.0, rgb(150, 170, 220));
+    draw_text_centered(
+        240.0,
+        9.0,
+        "SUPER TANK CITY BATTLE",
+        1.0,
+        rgb(150, 170, 220),
+    );
     rect(150.0, 12.0, 16.0, 1.0, rgb(64, 80, 136));
     rect(314.0, 12.0, 16.0, 1.0, rgb(64, 80, 136));
     rect(144.0, 12.0, 3.0, 1.0, rgb(64, 80, 136));
@@ -877,7 +1199,13 @@ fn draw_hud(game: &Game, w: Option<&World>, sprites: &Sprites) {
 
     // Stage number.
     draw_text(px + 10.0, py + 9.0, "STAGE", 1.0, C_TEXT_LABEL);
-    draw_text_right(px + PANEL_W - 10.0, py + 5.0, &format!("{:02}", game.stage + 1), 2.0, C_TEXT);
+    draw_text_right(
+        px + PANEL_W - 10.0,
+        py + 5.0,
+        &format!("{:02}", game.stage + 1),
+        2.0,
+        C_TEXT,
+    );
     rect(px + 10.0, py + 22.0, PANEL_W - 20.0, 1.0, C_PANEL_LINE);
 
     // Enemy roster icons: 20 mini tanks (5 x 4) at 2x scale.
@@ -887,7 +1215,13 @@ fn draw_hud(game: &Game, w: Option<&World>, sprites: &Sprites) {
         .unwrap_or(0);
     let remaining = ENEMIES_PER_STAGE - killed;
     draw_text(px + 10.0, py + 28.0, "ENEMY", 1.0, C_TEXT_LABEL);
-    draw_text_right(px + PANEL_W - 10.0, py + 26.0, &format!("{remaining:02}"), 2.0, C_TEXT);
+    draw_text_right(
+        px + PANEL_W - 10.0,
+        py + 26.0,
+        &format!("{remaining:02}"),
+        2.0,
+        C_TEXT,
+    );
     if let Some(roster) = roster {
         for (i, &kind) in roster.iter().enumerate() {
             let col = i % 5;
@@ -906,11 +1240,23 @@ fn draw_hud(game: &Game, w: Option<&World>, sprites: &Sprites) {
 
     // Lives.
     draw_text(px + 10.0, py + 114.0, "LIVES", 1.0, C_TEXT_LABEL);
-    draw_text_right(px + PANEL_W - 10.0, py + 110.0, &format!("x{}", game.lives), 2.0, C_YELLOW);
+    draw_text_right(
+        px + PANEL_W - 10.0,
+        py + 110.0,
+        &format!("x{}", game.lives),
+        2.0,
+        C_YELLOW,
+    );
 
     // Scores.
     draw_text(px + 10.0, py + 129.0, "SCORE", 1.0, C_TEXT_LABEL);
-    draw_text_right(px + PANEL_W - 10.0, py + 129.0, &format!("{:06}", game.score), 1.0, C_TEXT);
+    draw_text_right(
+        px + PANEL_W - 10.0,
+        py + 129.0,
+        &format!("{:06}", game.score),
+        1.0,
+        C_TEXT,
+    );
     draw_text(px + 10.0, py + 140.0, "HI-SCORE", 1.0, C_TEXT_LABEL);
     draw_text_right(
         px + PANEL_W - 10.0,
@@ -947,7 +1293,13 @@ fn draw_hud(game: &Game, w: Option<&World>, sprites: &Sprites) {
             y += 11.0;
         }
         if w.player.shield_t > 0.0 && w.player.active() {
-            effect_bar(px, y, "SHIELD", (w.player.shield_t / HELMET_TIME).min(1.0), rgb(120, 232, 160));
+            effect_bar(
+                px,
+                y,
+                "SHIELD",
+                (w.player.shield_t / HELMET_TIME).min(1.0),
+                rgb(120, 232, 160),
+            );
         }
     }
 }
@@ -956,7 +1308,13 @@ fn draw_bottom_strip(game: &Game) {
     let y = 252.0;
     if let Some(w) = &game.world {
         if let Some((kind, _)) = w.pickup_msg {
-            draw_text_centered(240.0, y, &format!("POWER-UP: {}!", kind.name()), 1.0, C_YELLOW);
+            draw_text_centered(
+                240.0,
+                y,
+                &format!("POWER-UP: {}!", kind.name()),
+                1.0,
+                C_YELLOW,
+            );
             return;
         }
     }
@@ -975,8 +1333,22 @@ fn draw_bottom_strip(game: &Game) {
 
 fn draw_pause_overlay() {
     draw_rectangle(FIELD_X, FIELD_Y, FIELD_W, FIELD_H, rgba(0, 0, 6, 0.62));
-    draw_text_centered_shadow(FIELD_X + 104.0, FIELD_Y + 84.0, "PAUSED", 3.0, C_YELLOW, rgb(96, 32, 12), 3.0);
-    draw_text_centered(FIELD_X + 104.0, FIELD_Y + 120.0, "P / ESC TO RESUME", 1.0, C_TEXT);
+    draw_text_centered_shadow(
+        FIELD_X + 104.0,
+        FIELD_Y + 84.0,
+        "PAUSED",
+        3.0,
+        C_YELLOW,
+        rgb(96, 32, 12),
+        3.0,
+    );
+    draw_text_centered(
+        FIELD_X + 104.0,
+        FIELD_Y + 120.0,
+        "P / ESC TO RESUME",
+        1.0,
+        C_TEXT,
+    );
 }
 
 fn draw_gameover_overlay(game: &Game, time: f32) {
@@ -984,7 +1356,15 @@ fn draw_gameover_overlay(game: &Game, time: f32) {
     let (bx, by, bw, bh) = (110.0, 86.0, 260.0, 98.0);
     rect(bx, by, bw, bh, rgb(12, 16, 34));
     frame_rect(bx, by, bw, bh, 2.0, C_FRAME_OUTER);
-    draw_text_centered_shadow(240.0, 98.0, "GAME OVER", 3.0, rgb(248, 88, 64), rgb(60, 12, 8), 3.0);
+    draw_text_centered_shadow(
+        240.0,
+        98.0,
+        "GAME OVER",
+        3.0,
+        rgb(248, 88, 64),
+        rgb(60, 12, 8),
+        3.0,
+    );
     let reason = match game.world.as_ref().and_then(|w| w.outcome) {
         Some(Outcome::BaseDestroyed) => "BASE DESTROYED",
         Some(Outcome::OutOfLives) => "OUT OF LIVES",
@@ -998,7 +1378,7 @@ fn draw_gameover_overlay(game: &Game, time: f32) {
         1.0,
         C_YELLOW,
     );
-    if game.timer > GAME_OVER_MIN_TIME && ((time * 2.2).floor() as u32) % 2 == 0 {
+    if game.timer > GAME_OVER_MIN_TIME && ((time * 2.2).floor() as u32).is_multiple_of(2) {
         draw_text_centered(240.0, 164.0, "PRESS ENTER", 1.0, C_WHITE);
     }
 }
@@ -1020,12 +1400,34 @@ fn draw_title(game: &Game, sprites: &Sprites, time: f32) {
     }
 
     // Logo.
-    draw_text_centered_shadow(240.0, 28.0, "SUPER TANK", 4.0, C_YELLOW, rgb(120, 40, 16), 4.0);
-    draw_text_centered_shadow(240.0, 64.0, "CITY BATTLE", 4.0, rgb(240, 244, 252), rgb(40, 60, 120), 4.0);
+    draw_text_centered_shadow(
+        240.0,
+        28.0,
+        "SUPER TANK",
+        4.0,
+        C_YELLOW,
+        rgb(120, 40, 16),
+        4.0,
+    );
+    draw_text_centered_shadow(
+        240.0,
+        64.0,
+        "CITY BATTLE",
+        4.0,
+        rgb(240, 244, 252),
+        rgb(40, 60, 120),
+        4.0,
+    );
     rect(140.0, 95.0, 200.0, 2.0, rgb(70, 86, 140));
 
     // Tank line-up.
-    let kinds = [TankKind::Player, TankKind::Basic, TankKind::Fast, TankKind::Power, TankKind::Armor];
+    let kinds = [
+        TankKind::Player,
+        TankKind::Basic,
+        TankKind::Fast,
+        TankKind::Power,
+        TankKind::Armor,
+    ];
     let frame = ((time * 5.0).floor() as usize) % 2;
     for (i, &kind) in kinds.iter().enumerate() {
         let x = 144.0 + i as f32 * 40.0;
@@ -1034,14 +1436,20 @@ fn draw_title(game: &Game, sprites: &Sprites, time: f32) {
     }
 
     // Menu.
-    let blink = ((time * 2.4).floor() as u32) % 2 == 0;
+    let blink = ((time * 2.4).floor() as u32).is_multiple_of(2);
     let menu = "1 PLAYER";
     let mw = text_width(menu, 2.0);
     draw_text_centered(240.0, 156.0, menu, 2.0, C_TEXT);
     if blink {
         draw_text((240.0 - mw * 0.5 - 18.0).round(), 156.0, ">", 2.0, C_YELLOW);
     }
-    draw_text_centered(240.0, 180.0, &format!("HI-SCORE  {:06}", game.hi_score), 1.0, C_YELLOW);
+    draw_text_centered(
+        240.0,
+        180.0,
+        &format!("HI-SCORE  {:06}", game.hi_score),
+        1.0,
+        C_YELLOW,
+    );
 
     // Controls box.
     rect(120.0, 196.0, 240.0, 52.0, rgb(12, 16, 34));
@@ -1049,16 +1457,34 @@ fn draw_title(game: &Game, sprites: &Sprites, time: f32) {
     draw_text_centered(240.0, 202.0, "ARROWS / WASD - MOVE", 1.0, C_TEXT_DIM);
     draw_text_centered(240.0, 211.0, "SPACE / J - FIRE", 1.0, C_TEXT_DIM);
     draw_text_centered(240.0, 220.0, "P / ESC - PAUSE", 1.0, C_TEXT_DIM);
-    draw_text_centered(240.0, 229.0, "F11 - FULLSCREEN    ENTER - START", 1.0, C_TEXT_DIM);
+    draw_text_centered(
+        240.0,
+        229.0,
+        "F11 - FULLSCREEN    ENTER - START",
+        1.0,
+        C_TEXT_DIM,
+    );
 
-    draw_text_centered(240.0, 256.0, "35 STAGES - DEFEND THE BASE - ORIGINAL REMAKE", 1.0, rgb(92, 106, 150));
+    draw_text_centered(
+        240.0,
+        256.0,
+        "35 STAGES - DEFEND THE BASE - ORIGINAL REMAKE",
+        1.0,
+        rgb(92, 106, 150),
+    );
 }
 
 fn draw_stage_intro(game: &Game, sprites: &Sprites, time: f32) {
     frame_rect(24.0, 27.0, 432.0, 216.0, 1.0, rgb(40, 52, 96));
     let label = format!("STAGE {:02}", game.stage + 1);
     draw_text_centered_shadow(240.0, 86.0, &label, 4.0, C_TEXT, rgb(40, 60, 120), 4.0);
-    draw_text_centered(240.0, 134.0, &format!("STAGE {} OF {}", game.stage + 1, STAGE_COUNT), 1.0, C_TEXT_DIM);
+    draw_text_centered(
+        240.0,
+        134.0,
+        &format!("STAGE {} OF {}", game.stage + 1, STAGE_COUNT),
+        1.0,
+        C_TEXT_DIM,
+    );
 
     if let Some(w) = &game.world {
         // Roster preview: two rows of ten mini tanks, bonus carriers blinking red.
@@ -1069,7 +1495,7 @@ fn draw_stage_intro(game: &Game, sprites: &Sprites, time: f32) {
             let x = x0 + col as f32 * 22.0;
             let y = 158.0 + row as f32 * 20.0;
             let pal = if BONUS_INDICES.contains(&i) {
-                if ((time * 7.0).floor() as u32 + i as u32) % 2 == 0 {
+                if ((time * 7.0).floor() as u32 + i as u32).is_multiple_of(2) {
                     PAL_FLASH_RED
                 } else {
                     PAL_FLASH_WHITE
@@ -1080,7 +1506,7 @@ fn draw_stage_intro(game: &Game, sprites: &Sprites, time: f32) {
             draw_sprite(&sprites.mini_tank, x, y, &pal, 2.0);
         }
     }
-    let blink = ((time * 2.5).floor() as u32) % 2 == 0;
+    let blink = ((time * 2.5).floor() as u32).is_multiple_of(2);
     if blink {
         draw_text_centered(240.0, 210.0, "GET READY!", 2.0, C_YELLOW);
     }
@@ -1107,35 +1533,91 @@ fn draw_stage_clear(game: &Game, time: f32) {
     for (i, (kind, name, color)) in rows.iter().enumerate() {
         let y = 83.0 + i as f32 * 13.0;
         draw_text(bx + 24.0, y, name, 1.0, *color);
-        draw_text_right(244.0, y, &format!("x{}", game.tally.count(*kind)), 1.0, C_TEXT);
-        draw_text_right(bx + bw - 24.0, y, &format!("{}", game.tally.points(*kind)), 1.0, C_TEXT);
+        draw_text_right(
+            244.0,
+            y,
+            &format!("x{}", game.tally.count(*kind)),
+            1.0,
+            C_TEXT,
+        );
+        draw_text_right(
+            bx + bw - 24.0,
+            y,
+            &format!("{}", game.tally.points(*kind)),
+            1.0,
+            C_TEXT,
+        );
     }
     rect(bx + 16.0, 138.0, bw - 32.0, 1.0, C_PANEL_LINE);
 
     draw_text(bx + 24.0, 148.0, "STAGE SCORE", 1.0, C_TEXT_LABEL);
-    draw_text_right(bx + bw - 24.0, 148.0, &format!("{}", game.tally.total_points()), 1.0, C_TEXT);
+    draw_text_right(
+        bx + bw - 24.0,
+        148.0,
+        &format!("{}", game.tally.total_points()),
+        1.0,
+        C_TEXT,
+    );
     draw_text(bx + 24.0, 163.0, "TOTAL SCORE", 1.0, C_TEXT_LABEL);
-    draw_text_right(bx + bw - 24.0, 159.0, &format!("{:06}", game.score), 2.0, C_YELLOW);
+    draw_text_right(
+        bx + bw - 24.0,
+        159.0,
+        &format!("{:06}", game.score),
+        2.0,
+        C_YELLOW,
+    );
     draw_text(bx + 24.0, 179.0, "HI-SCORE", 1.0, C_TEXT_LABEL);
-    draw_text_right(bx + bw - 24.0, 179.0, &format!("{:06}", game.hi_score), 1.0, C_TEXT);
+    draw_text_right(
+        bx + bw - 24.0,
+        179.0,
+        &format!("{:06}", game.hi_score),
+        1.0,
+        C_TEXT,
+    );
 
-    if game.new_hi_score && ((time * 3.0).floor() as u32) % 2 == 0 {
+    if game.new_hi_score && ((time * 3.0).floor() as u32).is_multiple_of(2) {
         draw_text_centered(240.0, 194.0, "NEW HI-SCORE!", 1.0, C_RED);
     }
-    if game.timer > STAGE_CLEAR_MIN_TIME && ((time * 2.2).floor() as u32) % 2 == 0 {
+    if game.timer > STAGE_CLEAR_MIN_TIME && ((time * 2.2).floor() as u32).is_multiple_of(2) {
         draw_text_centered(240.0, 216.0, "PRESS ENTER", 1.0, C_WHITE);
     }
 }
 
 fn draw_victory(game: &Game, sprites: &Sprites, time: f32) {
     frame_rect(20.0, 20.0, 440.0, 230.0, 1.0, rgb(52, 66, 116));
-    draw_text_centered_shadow(240.0, 40.0, "CONGRATULATIONS!", 3.0, C_YELLOW, rgb(120, 40, 16), 3.0);
+    draw_text_centered_shadow(
+        240.0,
+        40.0,
+        "CONGRATULATIONS!",
+        3.0,
+        C_YELLOW,
+        rgb(120, 40, 16),
+        3.0,
+    );
     draw_text_centered(240.0, 82.0, "ALL 35 STAGES CLEARED", 1.0, C_TEXT);
     draw_text_centered(240.0, 100.0, "THE CITY IS SAFE!", 2.0, C_CYAN);
-    draw_text_centered(240.0, 134.0, &format!("FINAL SCORE {:06}", game.score), 2.0, C_TEXT);
-    draw_text_centered(240.0, 158.0, &format!("HI-SCORE {:06}", game.hi_score), 1.0, C_YELLOW);
+    draw_text_centered(
+        240.0,
+        134.0,
+        &format!("FINAL SCORE {:06}", game.score),
+        2.0,
+        C_TEXT,
+    );
+    draw_text_centered(
+        240.0,
+        158.0,
+        &format!("HI-SCORE {:06}", game.hi_score),
+        1.0,
+        C_YELLOW,
+    );
 
-    let kinds = [TankKind::Player, TankKind::Basic, TankKind::Fast, TankKind::Power, TankKind::Armor];
+    let kinds = [
+        TankKind::Player,
+        TankKind::Basic,
+        TankKind::Fast,
+        TankKind::Power,
+        TankKind::Armor,
+    ];
     let dirs = [Dir::Up, Dir::Up, Dir::Up, Dir::Up, Dir::Up];
     let frame = ((time * 6.0).floor() as usize) % 2;
     for (i, &kind) in kinds.iter().enumerate() {
@@ -1143,7 +1625,7 @@ fn draw_victory(game: &Game, sprites: &Sprites, time: f32) {
         let pal = tank_palette(kind, kind.max_hp(), 3);
         draw_sprite(&sprites.tank[frame][dirs[i].index()], x, 178.0, &pal, 2.0);
     }
-    if ((time * 2.2).floor() as u32) % 2 == 0 {
+    if ((time * 2.2).floor() as u32).is_multiple_of(2) {
         draw_text_centered(240.0, 226.0, "PRESS ENTER", 1.0, C_WHITE);
     }
 }
@@ -1193,20 +1675,24 @@ pub fn draw_sprite_sheet(sprites: &Sprites, time: f32) {
         let row = p % 4;
         let x0 = 8.0 + col as f32 * 158.0;
         let y0 = 8.0 + row as f32 * 42.0;
-        for d in 0..4 {
-            draw_sprite(&sprites.tank[0][d], x0 + d as f32 * 37.0, y0, pal, 2.0);
+        for (d, spr) in sprites.tank[0].iter().enumerate() {
+            draw_sprite(spr, x0 + d as f32 * 37.0, y0, pal, 2.0);
         }
         draw_text(x0 + 150.0, y0, &format!("{}", p + 1), 1.0, C_TEXT_DIM);
     }
     // Right column: base, dead base, spawn flash, explosion frames, power-ups, spark, mini tanks.
     draw_sprite(&sprites.base, 326.0, 8.0, &PAL_BASE, 2.0);
     draw_sprite(&sprites.base_dead, 366.0, 8.0, &PAL_BASE_DEAD, 2.0);
-    let flash_on = ((time * 7.0).floor() as u32) % 2 == 0;
+    let flash_on = ((time * 7.0).floor() as u32).is_multiple_of(2);
     draw_sprite(
         &sprites.spawn_flash,
         406.0,
         8.0,
-        if flash_on { &PAL_FLASH_WHITE_SOLID } else { &PAL_FLASH_RED_SOLID },
+        if flash_on {
+            &PAL_FLASH_WHITE_SOLID
+        } else {
+            &PAL_FLASH_RED_SOLID
+        },
         2.0,
     );
     for (i, ex) in sprites.explosion.iter().enumerate() {
@@ -1215,10 +1701,21 @@ pub fn draw_sprite_sheet(sprites: &Sprites, time: f32) {
     for (i, kind) in PowerUpKind::ALL.iter().enumerate() {
         let x = 326.0 + (i % 3) as f32 * 40.0;
         let y = 88.0 + (i / 3) as f32 * 40.0;
-        draw_sprite(&sprites.powerups[*kind as usize], x, y, &powerup_palette(*kind), 2.0);
+        draw_sprite(
+            &sprites.powerups[*kind as usize],
+            x,
+            y,
+            &powerup_palette(*kind),
+            2.0,
+        );
     }
     draw_sprite(&sprites.spark, 452.0, 96.0, &PAL_SPARK, 2.0);
-    let kinds = [TankKind::Basic, TankKind::Fast, TankKind::Power, TankKind::Armor];
+    let kinds = [
+        TankKind::Basic,
+        TankKind::Fast,
+        TankKind::Power,
+        TankKind::Armor,
+    ];
     for (i, &kind) in kinds.iter().enumerate() {
         draw_sprite(
             &sprites.mini_tank,

@@ -10,11 +10,9 @@
 //! The base eagle and its brick ring are inserted automatically at the bottom
 //! centre, overwriting whatever the map has in that reserved area.
 
-use crate::grid::{
-    Cell, Grid, BASE_CELLS, BASE_RING, PLAYER_START, SPAWN_POINTS,
-};
+use crate::grid::{Cell, Grid, BASE_CELLS, BASE_RING, PLAYER_START, SPAWN_POINTS};
 use crate::tank::TankKind;
-use crate::{ENEMIES_PER_STAGE, GRID_N, TANK_SIZE};
+use crate::{ENEMIES_PER_STAGE, GRID_N};
 
 /// Enemy indices (0-based spawn order) that carry a power-up when destroyed:
 /// the 4th, 11th and 18th enemies of every stage.
@@ -74,7 +72,11 @@ pub fn parse_stage(text: &str) -> Result<Stage, String> {
     for (y, row) in rows.iter().enumerate() {
         let chars: Vec<char> = row.chars().collect();
         if chars.len() != GRID_N {
-            return Err(format!("row {}: expected {GRID_N} columns, got {}", y + 1, chars.len()));
+            return Err(format!(
+                "row {}: expected {GRID_N} columns, got {}",
+                y + 1,
+                chars.len()
+            ));
         }
         for (x, ch) in chars.into_iter().enumerate() {
             cells[y][x] = match ch {
@@ -115,8 +117,6 @@ pub fn parse_stage(text: &str) -> Result<Stage, String> {
             }
         }
     }
-    // Sanity: the tank sized area must fit.
-    debug_assert!(TANK_SIZE == 16.0);
     Ok(Stage { roster, grid })
 }
 
@@ -129,7 +129,11 @@ mod tests {
         for y in 0..GRID_N {
             for x in 0..GRID_N {
                 // a couple of walls away from special zones
-                let c = if y == 10 && (2..8).contains(&x) { 'B' } else { '.' };
+                let c = if y == 10 && (2..8).contains(&x) {
+                    'B'
+                } else {
+                    '.'
+                };
                 s.push(c);
             }
             s.push('\n');
@@ -157,7 +161,12 @@ mod tests {
         let missing = sample().replace("# roster:", "# roster");
         assert!(parse_stage(&missing).is_err());
 
-        let short = sample().lines().skip(1).take(25).collect::<Vec<_>>().join("\n");
+        let short = sample()
+            .lines()
+            .skip(1)
+            .take(25)
+            .collect::<Vec<_>>()
+            .join("\n");
         assert!(parse_stage(&short).is_err());
     }
 
@@ -186,7 +195,15 @@ mod tests {
         assert_eq!(st.grid.get(13, 24), Cell::Base);
         assert_eq!(st.grid.get(11, 24), Cell::Brick);
         assert_eq!(st.grid.get(14, 24), Cell::Brick);
-        assert_eq!(st.grid.get(15, 24), Cell::Steel, "col 15 is outside the reserved base area");
-        assert_eq!(st.grid.get(10, 24), Cell::Steel, "col 10 is outside the reserved base area");
+        assert_eq!(
+            st.grid.get(15, 24),
+            Cell::Steel,
+            "col 15 is outside the reserved base area"
+        );
+        assert_eq!(
+            st.grid.get(10, 24),
+            Cell::Steel,
+            "col 10 is outside the reserved base area"
+        );
     }
 }

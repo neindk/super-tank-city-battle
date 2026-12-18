@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 
 /// Default save location on macOS: `~/Library/Application Support/SuperTankCityBattle/highscore.txt`.
 pub fn default_highscore_path() -> PathBuf {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
     home.join("Library")
         .join("Application Support")
         .join("SuperTankCityBattle")
@@ -38,7 +40,8 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let dir = std::env::temp_dir().join(format!("super_tank_score_test_{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("super_tank_score_test_{}", std::process::id()));
         let p = dir.join("nested").join("highscore.txt");
         save_highscore(&p, 12_345).unwrap();
         assert_eq!(load_highscore(&p), 12_345);

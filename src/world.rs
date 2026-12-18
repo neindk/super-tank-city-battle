@@ -4,9 +4,7 @@
 use crate::audio::Sfx;
 use crate::bullet::{update_bullets, Bullet};
 use crate::enemy::{update_enemies, update_spawner, Enemy, Spawner};
-use crate::grid::{
-    Cell, Dir, Grid, BASE_CENTER_X, BASE_CENTER_Y, PLAYER_START, SPAWN_POINTS,
-};
+use crate::grid::{Cell, Dir, Grid, BASE_CENTER_X, BASE_CENTER_Y, PLAYER_START, SPAWN_POINTS};
 use crate::powerup::{PowerUp, PowerUpKind};
 use crate::rng::Rng;
 use crate::stage::BONUS_INDICES;
@@ -186,7 +184,8 @@ impl World {
         let stage = stages::load_stage(stage_index);
         let grid = stage.grid;
         let bonus_positions = compute_bonus_positions(&grid);
-        let seed = 0xC0FF_EE00_0000_0000_u64 ^ ((stage_index as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let seed = 0xC0FF_EE00_0000_0000_u64
+            ^ ((stage_index as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         Self {
             stage_index,
             grid,
@@ -238,7 +237,7 @@ impl World {
             self.shovel_t -= dt;
             if self.shovel_t <= 0.0 {
                 self.shovel_t = 0.0;
-                self.grid.set_ring(Cell::Brick);
+                self.set_ring_avoiding_tanks(Cell::Brick);
             }
         }
         if let Some(p) = &mut self.powerup {
@@ -282,9 +281,33 @@ impl World {
                 self.player.respawn_t = Some(t);
                 return;
             }
+            // Wait for the start square to clear if an enemy is parked on it.
+            let occupied = self.enemies.iter().any(|e| {
+                e.tank.alive
+                    && rects_overlap(
+                        PLAYER_START.0,
+                        PLAYER_START.1,
+                        TANK_SIZE,
+                        TANK_SIZE,
+                        e.tank.x,
+                        e.tank.y,
+                        TANK_SIZE,
+                        TANK_SIZE,
+                    )
+            });
+            if occupied {
+                self.player.respawn_t = Some(0.1);
+                return;
+            }
             self.player.respawn_t = None;
             let id = self.player.tank.id;
-            self.player.tank = Tank::new(id, PLAYER_START.0, PLAYER_START.1, Dir::Up, TankKind::Player);
+            self.player.tank = Tank::new(
+                id,
+                PLAYER_START.0,
+                PLAYER_START.1,
+                Dir::Up,
+                TankKind::Player,
+            );
             self.player.shield_t = SPAWN_SHIELD;
         }
         if !self.player.tank.alive {
@@ -315,7 +338,14 @@ impl World {
                 advance_tank(tank, dt, true, on_ice, &self.grid, &others);
             }
             None => {
-                advance_tank(&mut self.player.tank, dt, false, on_ice, &self.grid, &others);
+                advance_tank(
+                    &mut self.player.tank,
+                    dt,
+                    false,
+                    on_ice,
+                    &self.grid,
+                    &others,
+                );
             }
         }
 
@@ -335,13 +365,16 @@ impl World {
         let power = self.player.bullet_power();
         let bx = self.player.tank.cx() + dir.dx() * 8.0;
         let by = self.player.tank.cy() + dir.dy() * 8.0;
-        self.bullets.push(Bullet::new(bx, by, dir, speed, id, true, power));
+        self.bullets
+            .push(Bullet::new(bx, by, dir, speed, id, true, power));
         self.events.push(Sfx::Shoot);
         true
     }
 
     fn update_powerup_pickup(&mut self) {
-        let Some(p) = self.powerup.as_ref() else { return };
+        let Some(p) = self.powerup.as_ref() else {
+            return;
+        };
         if !self.player.active() {
             return;
         }
@@ -375,7 +408,7 @@ impl World {
             }
             PowerUpKind::Shovel => {
                 self.shovel_t = SHOVEL_TIME;
-                self.grid.set_ring(Cell::Steel);
+                self.set_ring_avoiding_tanks(Cell::Steel);
                 self.events.push(Sfx::PowerPickup);
             }
             PowerUpKind::Tank => {
@@ -385,6 +418,30 @@ impl World {
             PowerUpKind::Clock => {
                 self.freeze_t = CLOCK_TIME;
                 self.events.push(Sfx::PowerPickup);
+            }
+        }
+    }
+
+    /// Change every ring cell to `cell`, except cells currently overlapped by
+    /// a tank (so the shovel power-up never walls a tank in, or traps it in
+    /// steel when the wall later reverts to brick).
+    fn set_ring_avoiding_tanks(&mut self, cell: Cell) {
+        let mut tanks: Vec<(f32, f32)> = self
+            .enemies
+            .iter()
+            .filter(|e| e.tank.alive)
+            .map(|e| (e.tank.x, e.tank.y))
+            .collect();
+        if self.player.active() {
+            tanks.push((self.player.tank.x, self.player.tank.y));
+        }
+        for (cx, cy) in crate::grid::BASE_RING {
+            let (rx, ry) = (cx as f32 * CELL, cy as f32 * CELL);
+            let covered = tanks
+                .iter()
+                .any(|&(tx, ty)| rects_overlap(rx, ry, CELL, CELL, tx, ty, TANK_SIZE, TANK_SIZE));
+            if !covered {
+                self.grid.set(cx, cy, cell);
             }
         }
     }
@@ -465,7 +522,8 @@ impl World {
         }
         self.base_alive = false;
         self.grid.destroy_base();
-        self.effects.push(Effect::big_explosion(BASE_CENTER_X, BASE_CENTER_Y));
+        self.effects
+            .push(Effect::big_explosion(BASE_CENTER_X, BASE_CENTER_Y));
         self.events.push(Sfx::BaseBoom);
         self.outcome = Some(Outcome::BaseDestroyed);
         self.outcome_t = 0.0;
@@ -490,7 +548,13 @@ impl World {
 
     /// Debug/test helper: spawn an enemy directly.
     #[cfg(test)]
-    pub(crate) fn force_spawn_enemy(&mut self, kind: TankKind, x: f32, y: f32, flashing: bool) -> usize {
+    pub(crate) fn force_spawn_enemy(
+        &mut self,
+        kind: TankKind,
+        x: f32,
+        y: f32,
+        flashing: bool,
+    ) -> usize {
         let id = self.alloc_id();
         let mut e = Enemy::new(id, x, y, kind, flashing, &mut self.rng);
         e.tank.dir = Dir::Down;
@@ -510,10 +574,11 @@ fn compute_bonus_positions(grid: &Grid) -> Vec<(f32, f32)> {
         while x <= 184.0 {
             let free = !grid.rect_hits_blocking_tank(x, y, TANK_SIZE, TANK_SIZE);
             let near_base = x + 16.0 > 80.0 && y + 16.0 > 176.0;
-            let near_start = rects_overlap(x, y, 16.0, 16.0, PLAYER_START.0, PLAYER_START.1, 16.0, 16.0);
-            let near_spawn = SPAWN_POINTS.iter().any(|&(sx, sy)| {
-                rects_overlap(x, y, 16.0, 16.0, sx, sy, 16.0, 16.0)
-            });
+            let near_start =
+                rects_overlap(x, y, 16.0, 16.0, PLAYER_START.0, PLAYER_START.1, 16.0, 16.0);
+            let near_spawn = SPAWN_POINTS
+                .iter()
+                .any(|&(sx, sy)| rects_overlap(x, y, 16.0, 16.0, sx, sy, 16.0, 16.0));
             if free && !near_base && !near_start && !near_spawn {
                 out.push((x, y));
             }
@@ -583,17 +648,40 @@ mod tests {
         let x0 = w.player.tank.x;
         let y0 = w.player.tank.y;
         for _ in 0..30 {
-            w.step(1.0 / 60.0, &PlayerInput { dir: Some(Dir::Left), fire: false });
+            w.step(
+                1.0 / 60.0,
+                &PlayerInput {
+                    dir: Some(Dir::Left),
+                    fire: false,
+                },
+            );
         }
-        assert!(w.player.tank.x < x0 - 10.0, "player should move left: {} -> {}", x0, w.player.tank.x);
+        assert!(
+            w.player.tank.x < x0 - 10.0,
+            "player should move left: {} -> {}",
+            x0,
+            w.player.tank.x
+        );
         assert!((w.player.tank.y - y0).abs() < 0.01);
 
-        w.step(1.0 / 60.0, &PlayerInput { dir: None, fire: true });
+        w.step(
+            1.0 / 60.0,
+            &PlayerInput {
+                dir: None,
+                fire: true,
+            },
+        );
         assert_eq!(w.bullets.len(), 1);
         assert!(w.bullets[0].from_player);
         // second shot while first is in flight must be refused (star 0 => 1 bullet)
         w.player.fire_hold_t = 0.0;
-        w.step(1.0 / 60.0, &PlayerInput { dir: None, fire: true });
+        w.step(
+            1.0 / 60.0,
+            &PlayerInput {
+                dir: None,
+                fire: true,
+            },
+        );
         assert_eq!(w.bullets.len(), 1);
     }
 
@@ -615,10 +703,17 @@ mod tests {
                 break;
             }
         }
-        assert!(w.bullets.is_empty(), "bullet should be consumed by the wall");
+        assert!(
+            w.bullets.is_empty(),
+            "bullet should be consumed by the wall"
+        );
         assert_eq!(w.grid.get(6, 24), Cell::Empty);
         assert_eq!(w.grid.get(6, 25), Cell::Empty);
-        assert_eq!(w.grid.get(6, 23), Cell::Brick, "other lanes must stay intact");
+        assert_eq!(
+            w.grid.get(6, 23),
+            Cell::Brick,
+            "other lanes must stay intact"
+        );
         assert!(w.player.active());
     }
 
@@ -648,7 +743,11 @@ mod tests {
                 assert_eq!(lane, Cell::Steel, "star {star} must not break steel");
                 assert_eq!(w.grid.get(6, 25), Cell::Steel);
             }
-            assert_eq!(w.grid.get(6, 23), Cell::Steel, "lane above must stay intact");
+            assert_eq!(
+                w.grid.get(6, 23),
+                Cell::Steel,
+                "lane above must stay intact"
+            );
         }
     }
 
@@ -666,7 +765,10 @@ mod tests {
         for _ in 0..20 {
             w.step(1.0 / 60.0, &PlayerInput::default());
         }
-        assert!(!w.bullets.is_empty(), "shell should pass over water and trees");
+        assert!(
+            !w.bullets.is_empty(),
+            "shell should pass over water and trees"
+        );
         assert!(w.bullets[0].x > 80.0);
         assert_eq!(w.grid.get(6, 20), Cell::Water);
         assert_eq!(w.grid.get(7, 20), Cell::Trees);
@@ -691,7 +793,10 @@ mod tests {
         assert_eq!(w.score, 200);
         assert_eq!(w.tally.fast, 1);
         assert!(w.powerup.is_some(), "flashing enemy drops a bonus");
-        assert!(w.effects.iter().any(|e| matches!(e.kind, EffectKind::Explosion)));
+        assert!(w
+            .effects
+            .iter()
+            .any(|e| matches!(e.kind, EffectKind::Explosion)));
     }
 
     #[test]
@@ -709,7 +814,13 @@ mod tests {
                 break;
             }
             w.player.fire_hold_t = 0.0;
-            w.step(1.0 / 60.0, &PlayerInput { dir: None, fire: true });
+            w.step(
+                1.0 / 60.0,
+                &PlayerInput {
+                    dir: None,
+                    fire: true,
+                },
+            );
             let cur = w.bullets.iter().filter(|b| b.from_player).count();
             let _ = cur;
             shots += 1;
@@ -753,7 +864,10 @@ mod tests {
         assert_eq!(w.outcome, Some(Outcome::BaseDestroyed));
         assert!(!w.base_alive);
         assert!(!w.grid.base_cells_alive());
-        assert!(shots >= 2, "first shell opens the brick ring, a later one reaches the base");
+        assert!(
+            shots >= 2,
+            "first shell opens the brick ring, a later one reaches the base"
+        );
     }
 
     #[test]
@@ -829,7 +943,11 @@ mod tests {
         for _ in 0..60 {
             w.step(1.0 / 60.0, &PlayerInput::default());
         }
-        assert_eq!((w.enemies[0].tank.x, w.enemies[0].tank.y), (x0, y0), "frozen enemies stay still");
+        assert_eq!(
+            (w.enemies[0].tank.x, w.enemies[0].tank.y),
+            (x0, y0),
+            "frozen enemies stay still"
+        );
     }
 
     #[test]
@@ -885,18 +1003,83 @@ mod tests {
     #[test]
     fn player_can_collect_powerup_by_driving_over_it() {
         let mut w = open_world();
-        w.powerup = Some(PowerUp { kind: PowerUpKind::Clock, x: 32.0, y: 176.0, t: 0.0 });
+        w.powerup = Some(PowerUp {
+            kind: PowerUpKind::Clock,
+            x: 32.0,
+            y: 176.0,
+            t: 0.0,
+        });
         w.player.tank.x = 32.0;
         w.player.tank.y = 190.0;
         w.player.tank.dir = Dir::Up;
         for _ in 0..40 {
-            w.step(1.0 / 60.0, &PlayerInput { dir: Some(Dir::Up), fire: false });
+            w.step(
+                1.0 / 60.0,
+                &PlayerInput {
+                    dir: Some(Dir::Up),
+                    fire: false,
+                },
+            );
             if w.powerup.is_none() {
                 break;
             }
         }
         assert!(w.powerup.is_none(), "driving over the power-up collects it");
         assert!(w.freeze_t > 0.0);
+    }
+
+    #[test]
+    fn shovel_never_walls_a_tank_in() {
+        let mut w = open_world();
+        w.freeze_t = 1.0e9; // keep the enemy parked where it is
+                            // A hole in the left ring wall with an enemy standing in it.
+        w.grid.set(11, 24, Cell::Empty);
+        w.grid.set(11, 25, Cell::Empty);
+        w.force_spawn_enemy(TankKind::Basic, 80.0, 192.0, false);
+
+        w.apply_powerup(PowerUpKind::Shovel);
+        assert_eq!(
+            w.grid.get(11, 24),
+            Cell::Empty,
+            "cell under the tank stays open"
+        );
+        assert_eq!(w.grid.get(11, 25), Cell::Empty);
+        assert_eq!(
+            w.grid.get(12, 23),
+            Cell::Steel,
+            "uncovered ring cells become steel"
+        );
+        assert_eq!(w.grid.get(14, 24), Cell::Steel);
+
+        // When the shovel expires the covered cells must stay open so the
+        // enemy is not entombed in brick.
+        for _ in 0..(SHOVEL_TIME * 60.0 + 5.0) as usize {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+        }
+        assert_eq!(w.grid.get(11, 24), Cell::Empty);
+        assert_eq!(w.grid.get(12, 23), Cell::Brick);
+        assert_eq!(w.grid.get(14, 24), Cell::Brick);
+    }
+
+    #[test]
+    fn respawn_waits_for_a_free_start_square() {
+        let mut w = open_world();
+        w.player.shield_t = 0.0;
+        w.kill_player();
+        w.freeze_t = 1.0e9;
+        w.force_spawn_enemy(TankKind::Basic, PLAYER_START.0, PLAYER_START.1, false);
+        for _ in 0..240 {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+        }
+        assert!(!w.player.active(), "must not respawn on top of an enemy");
+        assert!(w.player.respawn_t.is_some());
+
+        w.enemies.clear();
+        for _ in 0..20 {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+        }
+        assert!(w.player.active(), "respawns once the square is clear");
+        assert!(w.player.shield_t > 0.0);
     }
 
     #[test]
@@ -914,6 +1097,10 @@ mod tests {
                 break;
             }
         }
-        assert_eq!(w.outcome, Some(Outcome::BaseDestroyed), "player shells can destroy the base too");
+        assert_eq!(
+            w.outcome,
+            Some(Outcome::BaseDestroyed),
+            "player shells can destroy the base too"
+        );
     }
 }

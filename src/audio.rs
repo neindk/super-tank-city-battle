@@ -50,7 +50,6 @@ pub const ALL_SFX: [Sfx; 17] = [
 enum Wave {
     Pulse25,
     Square,
-    Triangle,
     Noise,
 }
 
@@ -60,7 +59,9 @@ struct Synth {
 
 impl Synth {
     fn new() -> Self {
-        Self { samples: Vec::new() }
+        Self {
+            samples: Vec::new(),
+        }
     }
 
     /// Append a tone sweeping from `f0` to `f1` Hz. `vol` is peak amplitude,
@@ -77,26 +78,18 @@ impl Synth {
                 (1.0 - t).max(0.0).min(t * 30.0).max(0.0)
             };
             let s = match wave {
-                Wave::Pulse25 | Wave::Square | Wave::Triangle => {
+                Wave::Pulse25 | Wave::Square => {
                     let freq = f0 + (f1 - f0) * t;
                     phase = (phase + freq / SAMPLE_RATE as f32) % 1.0;
-                    match wave {
-                        Wave::Pulse25 => {
-                            if phase < 0.25 {
-                                1.0
-                            } else {
-                                -1.0
-                            }
-                        }
-                        Wave::Square => {
-                            if phase < 0.5 {
-                                1.0
-                            } else {
-                                -1.0
-                            }
-                        }
-                        Wave::Triangle => 4.0 * (phase - 0.5).abs() - 1.0,
-                        Wave::Noise => 0.0,
+                    let duty = if matches!(wave, Wave::Pulse25) {
+                        0.25
+                    } else {
+                        0.5
+                    };
+                    if phase < duty {
+                        1.0
+                    } else {
+                        -1.0
                     }
                 }
                 Wave::Noise => {
@@ -117,11 +110,6 @@ impl Synth {
             };
             self.samples.push(s * vol * env);
         }
-    }
-
-    fn silence(&mut self, dur: f32) {
-        let n = (dur * SAMPLE_RATE as f32) as usize;
-        self.samples.extend(std::iter::repeat_n(0.0f32, n));
     }
 
     fn note(&mut self, freq: f32, dur: f32, vol: f32) {
@@ -200,11 +188,20 @@ pub fn synth(sfx: Sfx) -> Vec<u8> {
             s.tone(0.85, 150.0, 30.0, Wave::Square, 0.45, 1.0);
         }
         Sfx::PowerSpawn => {
-            s.seq(&[(660.0, 0.05), (880.0, 0.05), (1100.0, 0.05), (1320.0, 0.09)], 0.35);
+            s.seq(
+                &[(660.0, 0.05), (880.0, 0.05), (1100.0, 0.05), (1320.0, 0.09)],
+                0.35,
+            );
         }
         Sfx::PowerPickup => {
             s.seq(
-                &[(523.0, 0.05), (659.0, 0.05), (784.0, 0.05), (1047.0, 0.05), (1319.0, 0.11)],
+                &[
+                    (523.0, 0.05),
+                    (659.0, 0.05),
+                    (784.0, 0.05),
+                    (1047.0, 0.05),
+                    (1319.0, 0.11),
+                ],
                 0.42,
             );
         }
@@ -222,7 +219,10 @@ pub fn synth(sfx: Sfx) -> Vec<u8> {
             );
         }
         Sfx::StageStart => {
-            s.seq(&[(392.0, 0.08), (392.0, 0.08), (523.0, 0.08), (659.0, 0.16)], 0.4);
+            s.seq(
+                &[(392.0, 0.08), (392.0, 0.08), (523.0, 0.08), (659.0, 0.16)],
+                0.4,
+            );
         }
         Sfx::StageClear => {
             s.seq(

@@ -111,7 +111,17 @@ impl Tank {
 
 /// Axis-aligned rectangle overlap with a small tolerance so flush edges do not count.
 #[inline]
-pub fn rects_overlap(ax: f32, ay: f32, aw: f32, ah: f32, bx: f32, by: f32, bw: f32, bh: f32) -> bool {
+#[allow(clippy::too_many_arguments)]
+pub fn rects_overlap(
+    ax: f32,
+    ay: f32,
+    aw: f32,
+    ah: f32,
+    bx: f32,
+    by: f32,
+    bw: f32,
+    bh: f32,
+) -> bool {
     ax < bx + bw - EPS && ax + aw > bx + EPS && ay < by + bh - EPS && ay + ah > by + EPS
 }
 
@@ -144,7 +154,11 @@ pub fn turn_tank(tank: &mut Tank, new_dir: Dir, grid: &Grid, others: &[(f32, f32
         let ceil = (value / CELL).ceil() * CELL;
         for cand in [base, floor, ceil] {
             let cand = cand.clamp(0.0, max);
-            let (nx, ny) = if snap_x { (cand, tank.y) } else { (tank.x, cand) };
+            let (nx, ny) = if snap_x {
+                (cand, tank.y)
+            } else {
+                (tank.x, cand)
+            };
             if tank_fits(nx, ny, grid, others) {
                 tank.x = nx;
                 tank.y = ny;
@@ -159,6 +173,7 @@ pub fn turn_tank(tank: &mut Tank, new_dir: Dir, grid: &Grid, others: &[(f32, f32
 /// Move the tank along its facing direction for one tick.
 /// `drive` is true while the player/AI holds the current direction.
 /// Returns true if the tank actually moved (used for AI blocked detection).
+#[allow(clippy::too_many_arguments)]
 pub fn advance_tank(
     tank: &mut Tank,
     dt: f32,
@@ -228,7 +243,13 @@ pub struct Player {
 
 impl Player {
     pub fn new(id: u32) -> Self {
-        let mut tank = Tank::new(id, PLAYER_START.0, PLAYER_START.1, Dir::Up, TankKind::Player);
+        let mut tank = Tank::new(
+            id,
+            PLAYER_START.0,
+            PLAYER_START.1,
+            Dir::Up,
+            TankKind::Player,
+        );
         tank.alive = true;
         Self {
             tank,
@@ -288,7 +309,11 @@ mod tests {
             guard += 1;
             assert!(guard < 500);
         }
-        assert!((t.x - 24.0).abs() < 0.25, "tank should stop flush before x=40, got {}", t.x);
+        assert!(
+            (t.x - 24.0).abs() < 0.25,
+            "tank should stop flush before x=40, got {}",
+            t.x
+        );
     }
 
     #[test]

@@ -1,0 +1,159 @@
+# Super Tank City Battle
+
+A Battle City–inspired top-down tank arcade game for macOS, written in pure Rust with
+[Macroquad](https://macroquad.rs). Defend the eagle at the bottom of the field from 20 enemy
+tanks per stage across 35 original stages — solo, with a keyboard, in crisp pixel-perfect Full HD.
+
+![Title screen](docs/screenshots/title.png)
+![Gameplay](docs/screenshots/gameplay.png)
+
+| Forest (tanks hide under trees) | Water & steel | Stage clear tally |
+|---|---|---|
+| ![Forest stage](docs/screenshots/forest.png) | ![Water stage](docs/screenshots/water.png) | ![Stage clear](docs/screenshots/stage_clear.png) |
+
+## Highlights
+
+- **35 original stages** — brick, steel, water, trees and ice on a 13×13 tile battlefield
+  (26×26 destructible 8 px sub-cells, so brick walls crumble piece by piece).
+- **Four enemy classes** — Basic, Fast, Power and Armor (4 hits, changes colour as it wears down),
+  with spawn-flash warnings and flashing bonus carriers.
+- **Six power-ups** from flashing carriers: Star (faster shells → twin shells → shells break steel),
+  Grenade (clears the field), Helmet (shield), Shovel (turns the base wall to steel), Extra Tank
+  and Clock (freezes enemies).
+- **Full game flow** — title, stage intro with enemy roster preview, play, pause, stage-clear
+  tally, game over and a victory screen, plus a persistent high score.
+- **Pixel-perfect FHD** — everything renders on a 480×270 virtual canvas that integer-scales to
+  exactly **1920×1080 (4×)** in borderless fullscreen (8× on HiDPI/Retina backing stores), and
+  letterboxes cleanly on 16:10 displays. No blur, no shimmer, no assets to download.
+- **Zero binary assets** — sprites are palette-indexed bitmaps defined in code, the 5×7 bitmap
+  font is built in, and every sound effect is synthesised to WAV bytes at startup.
+- **Deterministic 60 Hz simulation** — fixed timestep, seeded RNG and rendering-free game logic
+  covered by unit tests and a 35-stage smoke test.
+
+## Requirements
+
+- macOS (Apple Silicon or Intel)
+- Rust toolchain (developed with `rustc 1.100`; any recent stable should work)
+
+No system libraries, Xcode project or asset pipeline are needed — Macroquad uses Metal on macOS.
+
+## Run
+
+```sh
+# Play (borderless fullscreen, 4x = 1920x1080 on a Full HD display)
+cargo run --release
+
+# Windowed (960x540 logical window -> 4x pixel-perfect on a Retina screen)
+cargo run --release -- --windowed
+```
+
+To build a standalone binary: `cargo build --release`, then run
+`./target/release/super-tank-city-battle`.
+
+## Controls
+
+| Action | Keys |
+|---|---|
+| Move (4 directions) | Arrow keys or `W` `A` `S` `D` |
+| Fire | `Space`, `J` or `Z` (hold to auto-repeat when a shell slot is free) |
+| Start / confirm / continue | `Enter`, `Space` or `J` |
+| Pause / resume | `P` or `Esc` |
+| Toggle fullscreen | `F11` |
+| Mute / unmute | `M` |
+| Quit from title screen | `Esc` |
+
+## How to play
+
+- **Goal:** destroy all 20 enemies in a stage. You lose immediately if the eagle at the bottom
+  centre is hit (by enemy *or* your own shell!) or when your last tank is destroyed.
+- You start with 3 tanks and get one extra tank at 20,000 points, plus one for each Extra Tank
+  power-up. Dying resets your star level; respawning grants a short shield.
+- **Terrain:** bricks break in 8 px pieces; steel only yields to a 3-star player shell; tanks
+  cannot cross water but shells fly over it; trees hide anything beneath them; ice makes tanks
+  slide.
+- **Enemies:** Basic (100 pts), Fast (200), Power (300, rapid heavy shells) and Armor (400, four
+  hits). The 4th, 11th and 18th enemy of each stage flash red/white and drop a power-up when
+  destroyed. At most 4 enemies are active at once; they enter from three spawn points on the top
+  edge after a short star flash.
+- **Power-ups:** Star (upgrade, max 3), Grenade (destroys every active enemy), Helmet (10 s
+  shield), Shovel (base wall becomes steel for 15 s, flashing before it reverts), Extra Tank
+  (+1 life) and Clock (freezes enemies for 8 s). New drops replace any power-up already on the
+  field. Pick them up by driving over them.
+- **Scoring:** points for every kill, a per-stage tally screen with the breakdown, and a high
+  score saved to `~/Library/Application Support/SuperTankCityBattle/highscore.txt`.
+
+## Development
+
+### Project layout
+
+```
+src/
+  main.rs      Macroquad entry point, window/scaling, fixed-step loop, input, audio playback, CLI
+  lib.rs       Crate root and shared constants
+  game.rs      Screen state machine (Title, StageIntro, Playing, Paused, StageClear, GameOver, Victory)
+  world.rs     One stage's simulation: player, scoring, power-ups, effects, respawn, outcomes
+  enemy.rs     Enemy AI and spawn director
+  bullet.rs    Shell movement, terrain destruction, tank hits, shell-vs-shell cancels
+  tank.rs      Tank data, grid-snapping turns, ice inertia, player state
+  grid.rs      Terrain cells, directions, collision helpers, base geometry
+  stage.rs     Stage text parser and validation
+  stages.rs    Embedded campaign (`stages/stage_01.txt` … `stage_35.txt`)
+  powerup.rs   Power-up kinds
+  score.rs     High-score file I/O
+  rng.rs       Deterministic xorshift RNG
+  sprites.rs   Palette-indexed pixel art (tanks, eagle, power-ups, explosions, …)
+  render.rs    Virtual-canvas renderer: bitmap font, terrain, HUD, overlays, screens
+  audio.rs     Chiptune-style WAV synthesis for all 17 sound effects
+stages/        Stage data (26×26 maps + 20-enemy roster header)
+tools/
+  gen_stages.py  Generator for the 35 campaign stages (validates tank connectivity)
+tests/
+  campaign_smoke.rs  Runs all 35 stages headlessly and checks simulation invariants
+```
+
+### Tests and checks
+
+```sh
+cargo test                                   # 53 unit tests + all-stage smoke test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+```
+
+### Stages
+
+Each stage is a plain-text file: a `# roster:` header with 20 letters (`B`asic, `F`ast, `P`ower,
+`A`rmor) followed by 26 rows of 26 characters (`.` empty, `B` brick, `S` steel, `W` water,
+`T` trees, `I` ice). The base eagle and its brick ring are inserted automatically in the reserved
+bottom-centre area, and the parser rejects maps that block a spawn point or the player start.
+
+The 35 shipped stages were produced with `python3 tools/gen_stages.py`, which combines several
+layout families (pillars, blocks, bands, lakes, forest, ice, fort, maze, rings, rivers, zigzag,
+checker) and flood-fills the tank grid to guarantee every spawn point, the player start and the
+base approach stay connected.
+
+### Screenshots and developer CLI flags
+
+The binary can render headlessly-ish screenshots (it opens a window briefly) for visual checks:
+
+```sh
+./target/debug/super-tank-city-battle --scene title  --shot shots/title.png
+./target/debug/super-tank-city-battle --scene play --stage 4 --demo --warmup 480 --shot shots/play.png
+./target/debug/super-tank-city-battle --scene sprites --shot shots/sprites.png
+```
+
+| Flag | Meaning |
+|---|---|
+| `--windowed` | Start in a window instead of borderless fullscreen |
+| `--mute` | Disable sound effects |
+| `--scene <name>` | `title`, `intro`, `play`, `paused`, `clear`, `gameover`, `victory`, `sprites` |
+| `--stage <1-35>` | Stage used by `intro`, `play`, `paused`, `clear`, `gameover` |
+| `--warmup <ticks>` | Pre-simulate gameplay before showing a `play`-like scene |
+| `--demo` | Feed the scripted attract-mode input during warmup |
+| `--shot <file.png>` | Save a screenshot after `--frames` frames and exit |
+| `--frames <n>` | Frames to render before the screenshot (default 3) |
+
+### Notes
+
+This is a fan-made original remake inspired by the 1985 Namco classic *Battle City*. It contains
+no code, graphics, audio or level data from the original game: all pixel art, stage layouts,
+sounds and code were created for this project.

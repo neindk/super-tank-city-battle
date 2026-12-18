@@ -67,7 +67,13 @@ fn parse_args() -> Args {
             "--shot" => a.shot = it.next(),
             "--frames" => a.frames = it.next().and_then(|v| v.parse().ok()).unwrap_or(3),
             "--scene" => a.scene = it.next().unwrap_or_else(|| "title".into()),
-            "--stage" => a.stage = it.next().and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 35),
+            "--stage" => {
+                a.stage = it
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1)
+                    .clamp(1, 35)
+            }
             "--warmup" => a.warmup = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             other => eprintln!("ignoring unknown argument: {other}"),
         }
@@ -92,18 +98,26 @@ fn window_conf() -> Conf {
 
 /// Scripted attract-mode input for deterministic warmup screenshots.
 fn demo_input(tick: u32) -> FrameInput {
-    let phase = (tick / 50) % 10;
-    let dir = match phase {
-        0 | 1 => Some(Dir::Up),
-        2 | 3 => Some(Dir::Left),
-        4 => Some(Dir::Up),
-        5 | 6 => Some(Dir::Right),
-        7 => Some(Dir::Up),
-        8 => Some(Dir::Left),
-        _ => Some(Dir::Up),
-    };
+    // Attract-mode loop: weave around the middle of the field while firing.
+    // Never drives down into the base row, so the fort stays out of the line of fire.
+    let dirs = [
+        Dir::Up,
+        Dir::Up,
+        Dir::Right,
+        Dir::Up,
+        Dir::Left,
+        Dir::Down,
+        Dir::Left,
+        Dir::Up,
+        Dir::Right,
+        Dir::Right,
+    ];
+    let dir = dirs[((tick / 42) % dirs.len() as u32) as usize];
     FrameInput {
-        player: PlayerInput { dir, fire: true },
+        player: PlayerInput {
+            dir: Some(dir),
+            fire: true,
+        },
         ..Default::default()
     }
 }
@@ -117,7 +131,11 @@ fn setup_scene(game: &mut Game, args: &Args) {
             game.debug_start_stage(stage);
             game.debug_skip_intro();
             for tick in 0..args.warmup {
-                let input = if args.demo { demo_input(tick) } else { FrameInput::default() };
+                let input = if args.demo {
+                    demo_input(tick)
+                } else {
+                    FrameInput::default()
+                };
                 game.update(TICK, &input);
                 game.events.clear();
             }
@@ -158,7 +176,8 @@ fn save_png(path: &str, w: u32, h: u32, rgba: &[u8]) {
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
     let mut wtr = enc.write_header().expect("failed to write png header");
-    wtr.write_image_data(rgba).expect("failed to write png data");
+    wtr.write_image_data(rgba)
+        .expect("failed to write png data");
 }
 
 #[macroquad::main(window_conf)]
@@ -262,8 +281,12 @@ async fn main() {
                     None
                 };
             }
-            let fire = is_key_down(KeyCode::Space) || is_key_down(KeyCode::J) || is_key_down(KeyCode::Z);
-            frame.player = PlayerInput { dir: held_dir, fire };
+            let fire =
+                is_key_down(KeyCode::Space) || is_key_down(KeyCode::J) || is_key_down(KeyCode::Z);
+            frame.player = PlayerInput {
+                dir: held_dir,
+                fire,
+            };
             frame.confirm = is_key_pressed(KeyCode::Enter)
                 || is_key_pressed(KeyCode::Space)
                 || is_key_pressed(KeyCode::J);
@@ -319,7 +342,10 @@ async fn main() {
             if frame_count >= args.frames.max(1) {
                 let img = get_screen_data();
                 save_png(path, img.width as u32, img.height as u32, &img.bytes);
-                println!("saved {path} ({}x{}, viewport {:?})", img.width, img.height, vp);
+                println!(
+                    "saved {path} ({}x{}, viewport {:?})",
+                    img.width, img.height, vp
+                );
                 break;
             }
         }

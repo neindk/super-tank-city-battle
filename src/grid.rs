@@ -185,9 +185,9 @@ impl Grid {
         let y0 = y0.min(GRID_N - 1);
         let x1 = x1.min(GRID_N - 1);
         let y1 = y1.min(GRID_N - 1);
-        for cy in y0..=y1 {
-            for cx in x0..=x1 {
-                if self.cells[cy][cx].blocks_tank() {
+        for row in &self.cells[y0..=y1] {
+            for cell in &row[x0..=x1] {
+                if cell.blocks_tank() {
                     return true;
                 }
             }
@@ -222,7 +222,9 @@ impl Grid {
 
     /// True if any base cell is still present.
     pub fn base_cells_alive(&self) -> bool {
-        BASE_CELLS.iter().any(|&(x, y)| self.cells[y][x] == Cell::Base)
+        BASE_CELLS
+            .iter()
+            .any(|&(x, y)| self.cells[y][x] == Cell::Base)
     }
 
     /// True if the given point lies on ice.
@@ -232,9 +234,9 @@ impl Grid {
 }
 
 fn and_clear_base_area(grid: &mut Grid) {
-    for cy in 23..GRID_N {
-        for cx in 11..=14 {
-            grid.cells[cy][cx] = Cell::Empty;
+    for row in &mut grid.cells[23..GRID_N] {
+        for cell in &mut row[11..=14] {
+            *cell = Cell::Empty;
         }
     }
 }

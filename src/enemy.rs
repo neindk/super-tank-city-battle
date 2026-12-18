@@ -13,6 +13,16 @@ use crate::{CELL, ENEMIES_PER_STAGE, GRID_N, MAX_ACTIVE_ENEMIES};
 pub const SPAWN_FLASH_TIME: f32 = 1.0;
 /// Probe distance (from tank centre) used to inspect the lane ahead.
 const AHEAD_PROBE: f32 = 11.0;
+/// Enemies only lock onto (and shoot at) the base once their centre is below
+/// this y coordinate. From the upper half of the field they roam more freely,
+/// which gives the player time to react instead of facing instant snipes or
+/// beelines from the spawn points.
+const BASE_LOCK_Y: f32 = 96.0;
+
+#[inline]
+fn in_base_zone(cy: f32) -> bool {
+    cy > BASE_LOCK_Y
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AiTarget {
@@ -127,7 +137,16 @@ fn spawn_area_blocked(w: &World, point: usize) -> bool {
         .iter()
         .any(|e| rects_overlap(sx, sy, 16.0, 16.0, e.tank.x, e.tank.y, 16.0, 16.0));
     let hits_player = w.player.active()
-        && rects_overlap(sx, sy, 16.0, 16.0, w.player.tank.x, w.player.tank.y, 16.0, 16.0);
+        && rects_overlap(
+            sx,
+            sy,
+            16.0,
+            16.0,
+            w.player.tank.x,
+            w.player.tank.y,
+            16.0,
+            16.0,
+        );
     hits_enemy || hits_player
 }
 
@@ -281,49 +300,74 @@ fn choose_dir(
         _ => None,
     };
 
-    // Commit to the current direction when it is productive: a brick wall in
-    // front that can be shot through, or the target lined up in the gunsight
-    // (so enemies keep hammering the base or the player instead of wandering
-    // off between shots). If movement is blocked but the terrain ahead is
-    // clear, another tank is in the way, so re-pick a direction instead.
+    let lower = in_base_zone(cy);
+
+    // Commit to the current direction when it is productive, so enemies keep
+    // hammering the base, the player, or an obstructing brick wall instead of
+    // wandering off between shots:
+    //  - lined up with the base from the lower half of the field,
+    //  - lined up with the player in the gunsight,
+    //  - or blocked by a brick that lies toward the target (digging toward
+    //    the base from the lower half, or toward a lined-up target).
+    // If movement is blocked while the terrain ahead is clear, another tank
+    // is in the way, so re-pick a direction instead of staring at it.
     if let Some((tx, ty)) = target_pos {
         let front = front_lane_cell(grid, x, y, dir, AHEAD_PROBE);
         let brick_ahead = front == Some(Cell::Brick);
-        let steel_ahead = front == Some(Cell::Steel);
-        let aligned_base = matches!(target, AiTarget::Base) && base_aligned(x, y, dir);
+        let dot = (tx - cx) * dir.dx() + (ty - cy) * dir.dy();
+        let aligned_base = matches!(target, AiTarget::Base) && lower && base_aligned(x, y, dir);
         let aligned_player = matches!(target, AiTarget::Player)
             && player_pos.is_some_and(|(px, py)| aligned_to_shoot(x, y, dir, px, py));
-        let dot = (tx - cx) * dir.dx() + (ty - cy) * dir.dy();
+        let digging = brick_ahead
+            && dot > 0.0
+            && (aligned_base || aligned_player || (matches!(target, AiTarget::Base) && lower));
         let terrain_blocks = ahead_hard_blocked(grid, x, y, dir);
-        if dot > 0.0
-            && !steel_ahead
-            && (brick_ahead || aligned_base || aligned_player)
-            && (!was_blocked || terrain_blocks)
-        {
+        if (aligned_base || aligned_player || digging) && (!was_blocked || terrain_blocks) {
             return dir;
         }
     }
 
+    // In the upper half of the field enemies roam: only a gentle drift toward
+    // their target and little appetite for straight lines. Once they are in
+    // the lower half they home in hard on the base (or the player).
+    let roaming = !lower && target_pos.is_some();
     let mut weights = [1.0f32; 4];
     for (k, &d) in Dir::ALL.iter().enumerate() {
         let mut wgt = 1.0f32;
-        if d == dir.opposite() {
-            wgt *= 0.4;
+        if d == dir {
+            wgt *= if roaming { 1.4 } else { 2.0 };
+        } else if d == dir.opposite() {
+            wgt *= if roaming { 0.3 } else { 0.15 };
         }
         if was_blocked && d == dir {
             wgt = 0.0;
         }
         if ahead_hard_blocked(grid, x, y, d) {
-            wgt *= 0.03;
+            // Bricks can be shot through so they stay a (discouraged) option;
+            // steel, water and the base are effectively dead ends.
+            let front = front_lane_cell(grid, x, y, d, AHEAD_PROBE);
+            wgt *= if front == Some(Cell::Brick) {
+                0.3
+            } else {
+                0.02
+            };
         }
         if let Some((tx, ty)) = target_pos {
             let dx = tx - cx;
             let dy = ty - cy;
             let len = (dx * dx + dy * dy).sqrt().max(1.0);
             let align = (d.dx() * dx + d.dy() * dy) / len; // -1..=1
-            wgt *= (1.0 + 2.4 * align).max(0.04);
-            if matches!(target, AiTarget::Base) && d == Dir::Down && dx.abs() < 10.0 {
-                wgt *= 3.0;
+            match target {
+                AiTarget::Base if lower => {
+                    wgt *= (1.0 + 2.6 * align).max(0.04);
+                    if d == Dir::Down && dx.abs() < 10.0 {
+                        wgt *= 3.0;
+                    }
+                }
+                AiTarget::Base => wgt *= 1.0 + 0.6 * align,
+                AiTarget::Player if lower => wgt *= 1.0 + 1.5 * align,
+                AiTarget::Player => wgt *= 1.0 + 0.6 * align,
+                AiTarget::Wander => {}
             }
         }
         weights[k] = wgt.max(0.0);
@@ -355,10 +399,12 @@ pub fn update_enemies(w: &mut World, dt: f32) {
 
         // Re-pick target periodically.
         if w.enemies[i].ai.think_t <= 0.0 {
+            // Base aggression ramps up slightly over the campaign.
+            let base_p = 0.20 + 0.005 * w.stage_index as f32;
             let r = w.rng.f32();
-            let target = if r < 0.5 {
+            let target = if r < base_p {
                 AiTarget::Base
-            } else if r < 0.8 {
+            } else if r < base_p + 0.42 {
                 AiTarget::Player
             } else {
                 AiTarget::Wander
@@ -437,14 +483,16 @@ pub fn update_enemies(w: &mut World, dt: f32) {
                 let e = &w.enemies[i];
                 (e.tank.x, e.tank.y, e.tank.dir, e.tank.kind)
             };
-            let wants = aligned_to_shoot(tx, ty, tdir, player_pos.unwrap_or((-999.0, -999.0)).0, player_pos.unwrap_or((-999.0, -999.0)).1)
-                || (w.base_alive && base_aligned(tx, ty, tdir))
+            let (px, py) = player_pos.unwrap_or((-999.0, -999.0));
+            let wants = aligned_to_shoot(tx, ty, tdir, px, py)
+                || (w.base_alive && base_aligned(tx, ty, tdir) && in_base_zone(ty + 8.0))
                 || lane_has_wall(&w.grid, tx, ty, tdir)
                 || w.enemies[i].ai.shoot_t <= 0.0;
             if wants {
                 let bx = tx + 8.0 + tdir.dx() * 8.0;
                 let by = ty + 8.0 + tdir.dy() * 8.0;
-                w.bullets.push(Bullet::new(bx, by, tdir, kind.bullet_speed(), id, false, 0));
+                w.bullets
+                    .push(Bullet::new(bx, by, tdir, kind.bullet_speed(), id, false, 0));
                 w.events.push(Sfx::EnemyShoot);
                 w.enemies[i].ai.fire_cd = kind.fire_cd() + w.rng.range_f32(0.0, 0.25);
                 w.enemies[i].ai.shoot_t = w.rng.range_f32(0.5, 1.6);

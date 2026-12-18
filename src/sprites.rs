@@ -1,6 +1,10 @@
 //! Code-defined pixel art. Every sprite is a tiny palette-indexed bitmap:
 //! index 0 is transparent, 1..=15 are colours supplied by the renderer.
 
+// Pixel grids are naturally addressed as `grid[y][x]`; iterator rewrites make
+// the artwork harder to read, so index loops are allowed in this module.
+#![allow(clippy::needless_range_loop)]
+
 use crate::grid::Dir;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,7 +23,12 @@ impl Sprite {
         let mut px = Vec::with_capacity(w * h);
         for (y, row) in rows.iter().enumerate() {
             let chars: Vec<char> = row.chars().collect();
-            assert_eq!(chars.len(), w, "sprite row {y} has {} cells, expected {w}", chars.len());
+            assert_eq!(
+                chars.len(),
+                w,
+                "sprite row {y} has {} cells, expected {w}",
+                chars.len()
+            );
             for ch in chars {
                 let v = match ch {
                     '.' | ' ' => 0,
@@ -122,7 +131,7 @@ fn tank_pixels(frame: u8) -> [[u8; 16]; 16] {
             let border = y == 6 || y == 11 || x == 5 || x == 10;
             g[y][x] = if border {
                 TANK_BODY
-            } else if y == 7 && x >= 6 && x <= 9 {
+            } else if y == 7 && (6..=9).contains(&x) {
                 TANK_HIGHLIGHT
             } else {
                 TANK_BODY
@@ -146,8 +155,16 @@ fn mini_tank_pixels() -> [[u8; 8]; 8] {
     let mut g = [[0u8; 8]; 8];
     for y in 0..8 {
         g[y][0] = TANK_TRACK_DARK;
-        g[y][1] = if y % 4 < 2 { TANK_TRACK_LIGHT } else { TANK_TRACK_DARK };
-        g[y][6] = if y % 4 < 2 { TANK_TRACK_LIGHT } else { TANK_TRACK_DARK };
+        g[y][1] = if y % 4 < 2 {
+            TANK_TRACK_LIGHT
+        } else {
+            TANK_TRACK_DARK
+        };
+        g[y][6] = if y % 4 < 2 {
+            TANK_TRACK_LIGHT
+        } else {
+            TANK_TRACK_DARK
+        };
         g[y][7] = TANK_TRACK_DARK;
     }
     for y in 1..7 {
@@ -213,8 +230,19 @@ fn explosion_sprite(frame: usize) -> Sprite {
     let blobs: [&[(f32, f32, f32)]; 4] = [
         &[(8.0, 8.0, 3.0)],
         &[(5.6, 6.8, 3.6), (10.4, 9.2, 3.8)],
-        &[(5.2, 9.4, 3.9), (10.6, 6.2, 3.8), (8.0, 9.6, 3.4), (8.0, 5.2, 3.0)],
-        &[(4.4, 6.2, 3.2), (11.2, 8.4, 3.4), (8.0, 4.4, 2.9), (7.0, 11.4, 2.9), (11.6, 4.6, 2.2)],
+        &[
+            (5.2, 9.4, 3.9),
+            (10.6, 6.2, 3.8),
+            (8.0, 9.6, 3.4),
+            (8.0, 5.2, 3.0),
+        ],
+        &[
+            (4.4, 6.2, 3.2),
+            (11.2, 8.4, 3.4),
+            (8.0, 4.4, 2.9),
+            (7.0, 11.4, 2.9),
+            (11.6, 4.6, 2.2),
+        ],
     ];
     let mut px = vec![0u8; 256];
     for y in 0..16 {
@@ -254,22 +282,8 @@ fn explosion_sprite(frame: usize) -> Sprite {
 // Static 16x16 sprites (palette index digits).
 
 const BASE_EAGLE_LEFT: [&str; 16] = [
-    ".......4",
-    "......11",
-    "......13",
-    "..1...11",
-    ".111..11",
-    ".1111111",
-    "11122211",
-    "11222221",
-    ".1222221",
-    "..122221",
-    "...12221",
-    "....1111",
-    ".....122",
-    ".....142",
-    "....1114",
-    "...11.11",
+    ".......4", "......11", "......13", "..1...11", ".111..11", ".1111111", "11122211", "11222221",
+    ".1222221", "..122221", "...12221", "....1111", ".....122", ".....142", "....1114", "...11.11",
 ];
 
 const BASE_DEAD: [&str; 16] = [
@@ -329,23 +343,11 @@ const GRENADE: [&str; 16] = [
     "................",
 ];
 
-const HELMET: [&str; 16] = [
-    "................",
-    ".....111111.....",
-    "....13322221....",
-    "...1332222221...",
-    "..133222222221..",
-    "..132222222221..",
-    "..122222222221..",
-    "..122222222221..",
-    "..111111111111..",
-    "..144444444441..",
-    "..111111111111..",
-    "...1222222221...",
-    "....12222221....",
-    ".....111111.....",
-    "................",
-    "................",
+/// Left half (8 columns) of the helmet; mirrored to 16 columns like the eagle.
+/// 1 = rim, 2 = light-blue shell, 3 = white highlight, 4 = dark visor slit.
+const HELMET_LEFT: [&str; 16] = [
+    "........", "......11", "....1133", "...13333", "..133333", "..133332", "..133222", "..122222",
+    ".1111111", "14444444", ".1111111", "...12222", ".....122", "......11", "........", "........",
 ];
 
 const SHOVEL: [&str; 16] = [
@@ -406,14 +408,7 @@ const SPAWN_FLASH: [&str; 16] = [
 ];
 
 const SPARK: [&str; 8] = [
-    "...44...",
-    "...43...",
-    "..4332..",
-    "44333212",
-    "44333212",
-    "..2332..",
-    "...32...",
-    "...22...",
+    "...44...", "...43...", "..4332..", "44333212", "44333212", "..2332..", "...32...", "...22...",
 ];
 
 /// All sprites, built once at startup.
@@ -460,7 +455,7 @@ impl Sprites {
         let powerups = [
             Sprite::from_rows(&STAR),
             Sprite::from_rows(&GRENADE),
-            Sprite::from_rows(&HELMET),
+            mirrored_16(HELMET_LEFT),
             Sprite::from_rows(&SHOVEL),
             tank[0][Dir::Up.index()].clone(),
             Sprite::from_rows(&CLOCK),
@@ -499,9 +494,9 @@ mod tests {
         for (i, p) in s.powerups.iter().enumerate() {
             assert_eq!((p.w, p.h), (16, 16), "powerup {i}");
         }
-        for f in 0..2 {
-            for d in 0..4 {
-                assert_eq!((s.tank[f][d].w, s.tank[f][d].h), (16, 16));
+        for frame in &s.tank {
+            for spr in frame {
+                assert_eq!((spr.w, spr.h), (16, 16));
             }
         }
         for e in &s.explosion {
@@ -536,7 +531,11 @@ mod tests {
         let s = Sprites::new();
         for y in 0..16 {
             for x in 0..8 {
-                assert_eq!(s.base.get(x, y), s.base.get(15 - x, y), "asymmetry at ({x},{y})");
+                assert_eq!(
+                    s.base.get(x, y),
+                    s.base.get(15 - x, y),
+                    "asymmetry at ({x},{y})"
+                );
             }
         }
     }

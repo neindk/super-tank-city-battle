@@ -24,7 +24,15 @@ pub struct Bullet {
 }
 
 impl Bullet {
-    pub fn new(x: f32, y: f32, dir: Dir, speed: f32, owner_id: u32, from_player: bool, power: u8) -> Self {
+    pub fn new(
+        x: f32,
+        y: f32,
+        dir: Dir,
+        speed: f32,
+        owner_id: u32,
+        from_player: bool,
+        power: u8,
+    ) -> Self {
         Self {
             x,
             y,
@@ -66,7 +74,11 @@ fn terrain_hit(w: &mut World, b: &Bullet) -> bool {
     let mut steels: Vec<(usize, usize)> = Vec::new();
     let mut hit_base = false;
     for a in a0..=a1 {
-        let (cx, cy) = if b.dir.is_horizontal() { (lead, a) } else { (a, lead) };
+        let (cx, cy) = if b.dir.is_horizontal() {
+            (lead, a)
+        } else {
+            (a, lead)
+        };
         match w.grid.cells[cy][cx] {
             Cell::Brick => bricks.push((cx, cy)),
             Cell::Steel => steels.push((cx, cy)),
@@ -122,7 +134,11 @@ pub fn update_bullets(w: &mut World, dt: f32) {
             b.x += b.dir.dx() * step;
             b.y += b.dir.dy() * step;
 
-            if b.x < -BULLET_HALF || b.x > FIELD_W + BULLET_HALF || b.y < -BULLET_HALF || b.y > FIELD_H + BULLET_HALF {
+            if b.x < -BULLET_HALF
+                || b.x > FIELD_W + BULLET_HALF
+                || b.y < -BULLET_HALF
+                || b.y > FIELD_H + BULLET_HALF
+            {
                 dead[bi] = true;
                 break;
             }

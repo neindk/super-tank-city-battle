@@ -470,6 +470,23 @@ def cell_count(m):
     return sum(1 for row in m.g for c in row if c != EMPTY)
 
 
+def ensure_center_cover(m):
+    """Guarantee brick cover in the two centre columns above the base:
+    - a mid-field block so enemies cannot fire straight from the top spawns
+      into the base fort;
+    - a low roof just above the fort so an enemy dropping down the centre lane
+      has to spend shots breaking through before it can hit the eagle.
+    """
+    has_mid = any(m.g[y][12] in (BRICK, STEEL) or m.g[y][13] in (BRICK, STEEL) for y in range(2, 14))
+    if not has_mid:
+        m.fill(11, 9, 14, 10, BRICK)
+    has_roof = any(m.g[y][12] in (BRICK, STEEL) or m.g[y][13] in (BRICK, STEEL) for y in range(15, 22))
+    if not has_roof:
+        # Two cells wide directly above the eagle, leaving a 2-cell corridor on
+        # each side for tanks to pass.
+        m.fill(12, 19, 13, 19, BRICK)
+
+
 def furnish_bricks(m, rnd, count):
     """Add small mirrored brick blocks in empty space to fill out sparse maps."""
     placed = 0
@@ -549,6 +566,11 @@ def build_stage(idx, rnd):
         forest_blob(m, rnd, rnd.randint(1, 2))
     if s >= 20 and rnd.random() < 0.5:
         sprinkle(m, rnd, STEEL, rnd.randint(1, 3), size=(1, 2))
+    if idx == 0:
+        # Stage 1: a small brick roof above the base fort so the opening
+        # stage is forgiving while still teaching brick demolition.
+        m.fill(11, 20, 14, 20, BRICK)
+    ensure_center_cover(m)
     # Fill out sparse layouts (rings, rivers, ice maps) so every stage has
     # enough destructible cover to play with.
     cc = cell_count(m)

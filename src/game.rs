@@ -182,7 +182,12 @@ impl Game {
 
     pub fn begin_stage(&mut self) {
         self.stage_start_score = self.score;
-        self.world = Some(World::new(self.stage, self.score, self.lives, self.extra_life_given));
+        self.world = Some(World::new(
+            self.stage,
+            self.score,
+            self.lives,
+            self.extra_life_given,
+        ));
         self.screen = Screen::StageIntro;
         self.timer = 0.0;
         self.events.push(Sfx::StageStart);
@@ -265,14 +270,24 @@ mod tests {
     use crate::world::PlayerInput;
 
     fn tmp_path(tag: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("super_tank_game_test_{}_{}.txt", tag, std::process::id()))
+        std::env::temp_dir().join(format!(
+            "super_tank_game_test_{}_{}.txt",
+            tag,
+            std::process::id()
+        ))
     }
 
     #[test]
     fn title_confirm_starts_stage_intro_then_playing() {
         let mut g = Game::new(0, tmp_path("a"));
         assert_eq!(g.screen, Screen::Title);
-        g.update(1.0 / 60.0, &FrameInput { confirm: true, ..Default::default() });
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                confirm: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(g.screen, Screen::StageIntro);
         assert_eq!(g.stage, 0);
         assert!(g.world.is_some());
@@ -290,14 +305,30 @@ mod tests {
         let mut g = Game::new(0, tmp_path("b"));
         g.start_new_game();
         g.debug_skip_intro();
-        g.update(1.0 / 60.0, &FrameInput { pause: true, ..Default::default() });
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                pause: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(g.screen, Screen::Paused);
         let before = g.world.as_ref().unwrap().time;
         for _ in 0..30 {
             g.update(1.0 / 60.0, &FrameInput::default());
         }
-        assert_eq!(g.world.as_ref().unwrap().time, before, "world is frozen while paused");
-        g.update(1.0 / 60.0, &FrameInput { pause: true, ..Default::default() });
+        assert_eq!(
+            g.world.as_ref().unwrap().time,
+            before,
+            "world is frozen while paused"
+        );
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                pause: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(g.screen, Screen::Playing);
     }
 
@@ -326,12 +357,24 @@ mod tests {
         assert_eq!(g.screen, Screen::StageClear);
         assert!(g.timer < 0.2);
         // Not skippable before the minimum display time.
-        g.update(1.0 / 60.0, &FrameInput { confirm: true, ..Default::default() });
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                confirm: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(g.screen, Screen::StageClear);
         for _ in 0..60 {
             g.update(1.0 / 60.0, &FrameInput::default());
         }
-        g.update(1.0 / 60.0, &FrameInput { confirm: true, ..Default::default() });
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                confirm: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(g.screen, Screen::Victory);
         assert!(g.hi_score >= 1000);
     }
@@ -357,7 +400,13 @@ mod tests {
         for _ in 0..60 {
             g.update(1.0 / 60.0, &FrameInput::default());
         }
-        g.update(1.0 / 60.0, &FrameInput { confirm: true, ..Default::default() });
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                confirm: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(g.stage, 1);
         assert_eq!(g.screen, Screen::StageIntro);
     }
@@ -396,7 +445,10 @@ mod tests {
         g.debug_skip_intro();
         let x0 = g.world.as_ref().unwrap().player.tank.x;
         let input = FrameInput {
-            player: PlayerInput { dir: Some(crate::grid::Dir::Left), fire: false },
+            player: PlayerInput {
+                dir: Some(crate::grid::Dir::Left),
+                fire: false,
+            },
             ..Default::default()
         };
         for _ in 0..20 {
