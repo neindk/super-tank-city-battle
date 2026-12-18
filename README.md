@@ -4,6 +4,8 @@ A Battle City–inspired top-down tank arcade game for **macOS and Windows**, wr
 with [Macroquad](https://macroquad.rs). Defend the eagle at the bottom of the field from 20 enemy
 tanks per stage across 35 original stages — solo, with a keyboard, in crisp pixel-perfect Full HD.
 
+**Vibe coded** · original *Battle City* by [Namco / Bandai Namco Entertainment](https://www.bandainamcoent.com/)
+
 ![Title screen](docs/screenshots/title.png)
 ![Gameplay](docs/screenshots/gameplay.png)
 
@@ -225,7 +227,14 @@ The binary can render headlessly-ish screenshots (it opens a window briefly) for
 
 ### Notes
 
-This is a fan-made original remake inspired by the 1985 Namco classic *Battle City*. It contains
-no code, graphics, audio or level data from the original game: all pixel art, stage layouts,
-sounds and code were created for this project. The simulation is platform-independent; only the
-high-score directory and the hidden console window on Windows differ between macOS and Windows.
+This is a fan-made original remake inspired by the 1985 Namco classic *Battle City*. It is
+**vibe coded**: built end-to-end by prompting an AI coding agent, with human direction, playtesting
+and review.
+
+The real maker of the original game is **Namco** (now Bandai Namco Entertainment) — official site:
+<https://www.bandainamcoent.com/>.
+
+This project contains no code, graphics, audio or level data from the original game: all pixel
+art, stage layouts, sounds and code were created for this remake. The simulation is
+platform-independent; only the high-score directory and the hidden console window on Windows
+differ between macOS and Windows.
