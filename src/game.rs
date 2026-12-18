@@ -113,6 +113,10 @@ impl Game {
                 match outcome {
                     Some(Outcome::StageCleared) => {
                         self.world = None;
+                        // Clearing a stage restores the full set of tanks:
+                        // remaining lives reset for the next stage (and its
+                        // HUD lives display).
+                        self.lives = START_LIVES;
                         self.screen = Screen::StageClear;
                         self.timer = 0.0;
                         self.refresh_hi_score();
@@ -182,6 +186,8 @@ impl Game {
 
     pub fn begin_stage(&mut self) {
         self.stage_start_score = self.score;
+        // Every stage starts with the full set of tanks.
+        self.lives = START_LIVES;
         self.world = Some(World::new(
             self.stage,
             self.score,
@@ -409,6 +415,55 @@ mod tests {
         );
         assert_eq!(g.stage, 1);
         assert_eq!(g.screen, Screen::StageIntro);
+    }
+
+    #[test]
+    fn remaining_lives_reset_when_a_stage_is_cleared() {
+        let mut g = Game::new(0, tmp_path("lives"));
+        g.start_new_game();
+        g.debug_skip_intro();
+        // The player has already lost two tanks this stage.
+        {
+            let w = g.world.as_mut().unwrap();
+            w.lives = 1;
+            w.spawner.next = 20;
+            w.spawner.pending = None;
+            w.enemies.clear();
+        }
+        for _ in 0..5 {
+            g.update(1.0 / 60.0, &FrameInput::default());
+            if g.screen == Screen::StageClear {
+                break;
+            }
+        }
+        assert_eq!(g.screen, Screen::StageClear);
+        assert_eq!(
+            g.lives, START_LIVES,
+            "lives reset as soon as the stage is cleared"
+        );
+
+        // Advance to the next stage: the new world and its HUD start with 3 tanks.
+        for _ in 0..60 {
+            g.update(1.0 / 60.0, &FrameInput::default());
+        }
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                confirm: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(g.stage, 1);
+        assert_eq!(g.screen, Screen::StageIntro);
+        assert_eq!(g.lives, START_LIVES);
+        assert_eq!(g.world.as_ref().unwrap().lives, START_LIVES);
+
+        // Playing the next stage keeps the reset lives (HUD shows x3).
+        g.debug_skip_intro();
+        g.update(1.0 / 60.0, &FrameInput::default());
+        assert_eq!(g.screen, Screen::Playing);
+        assert_eq!(g.lives, START_LIVES);
+        assert_eq!(g.world.as_ref().unwrap().lives, START_LIVES);
     }
 
     #[test]

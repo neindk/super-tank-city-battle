@@ -81,8 +81,10 @@ To build just for the current machine: `cargo build --release`, then run
 
 - **Goal:** destroy all 20 enemies in a stage. You lose immediately if the eagle at the bottom
   centre is hit (by enemy *or* your own shell!) or when your last tank is destroyed.
-- You start with 3 tanks and get one extra tank at 20,000 points, plus one for each Extra Tank
-  power-up. Dying resets your star level; respawning grants a short shield.
+- You start each stage with **3 tanks** — remaining lives reset to 3 whenever you clear a stage
+  (the HUD lives counter shows the current stage's tanks). You also get one extra tank once at
+  20,000 points, plus one for each Extra Tank power-up that stage. Dying resets your star level;
+  respawning grants a short shield.
 - **Terrain:** bricks break in 8 px pieces; steel only yields to a 3-star player shell; tanks
   cannot cross water but shells fly over it; trees hide anything beneath them; ice makes tanks
   slide.
