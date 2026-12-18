@@ -180,7 +180,7 @@ tests/
 ### Tests and checks
 
 ```sh
-cargo test                                   # 54 unit tests + all-stage smoke test
+cargo test                                   # 56 unit tests + all-stage smoke test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
@@ -210,12 +210,13 @@ The binary can render headlessly-ish screenshots (it opens a window briefly) for
 | Flag | Meaning |
 |---|---|
 | `--windowed` | Start in a window instead of borderless fullscreen |
+| `--fullscreen` | Force borderless fullscreen (also with `--shot`, e.g. to capture at full resolution) |
 | `--mute` | Disable sound effects |
 | `--scene <name>` | `title`, `intro`, `play`, `paused`, `clear`, `gameover`, `victory`, `sprites` |
 | `--stage <1-35>` | Stage used by `intro`, `play`, `paused`, `clear`, `gameover` |
 | `--warmup <ticks>` | Pre-simulate gameplay before showing a `play`-like scene |
 | `--demo` | Feed the scripted attract-mode input during warmup |
-| `--shot <file.png>` | Save a screenshot after `--frames` frames and exit |
+| `--shot <file.png>` | Save a screenshot after `--frames` frames and exit (rows are flipped so the PNG matches the real display) |
 | `--frames <n>` | Frames to render before the screenshot (default 3) |
 
 ### Notes

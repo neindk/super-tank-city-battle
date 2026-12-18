@@ -46,11 +46,41 @@ pub fn viewport_for(screen_w: f32, screen_h: f32) -> (i32, i32, i32, i32) {
     )
 }
 
-/// Camera mapping the 480x270 virtual canvas into the scaled viewport.
+/// Camera mapping the 480x270 virtual canvas (y down, origin top-left) into
+/// the scaled viewport given in framebuffer pixels (origin top-left).
+///
+/// Note: `Camera2D::matrix()` negates `zoom.y` for on-screen cameras (those
+/// without a render target), so the zoom here must be **positive** on both
+/// axes. `Camera2D::from_display_rect` returns a negative `zoom.y` (it assumes
+/// render-target orientation) and renders the whole canvas upside down when
+/// used directly on screen — which is why this camera is built by hand.
 pub fn camera_for(viewport: (i32, i32, i32, i32)) -> Camera2D {
-    let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VIRTUAL_W, VIRTUAL_H));
-    cam.viewport = Some(viewport);
-    cam
+    Camera2D {
+        zoom: vec2(2.0 / VIRTUAL_W, 2.0 / VIRTUAL_H),
+        target: vec2(VIRTUAL_W * 0.5, VIRTUAL_H * 0.5),
+        offset: vec2(0.0, 0.0),
+        rotation: 0.0,
+        render_target: None,
+        viewport: Some(viewport),
+    }
+}
+
+/// Flip an RGBA image vertically in place. `get_screen_data()` returns rows in
+/// bottom-up order (the raw GL framebuffer orientation), so screenshots have
+/// to be flipped to match what is actually shown on screen.
+pub fn flip_rows_vertical(rgba: &mut [u8], width: usize, height: usize) {
+    let stride = width * 4;
+    if stride == 0 || rgba.len() < stride * height {
+        return;
+    }
+    let mut tmp = vec![0u8; stride];
+    for y in 0..height / 2 {
+        let a = y * stride;
+        let b = (height - 1 - y) * stride;
+        tmp.copy_from_slice(&rgba[a..a + stride]);
+        rgba.copy_within(b..b + stride, a);
+        rgba[b..b + stride].copy_from_slice(&tmp);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1751,6 +1781,52 @@ mod tests {
         assert_eq!(text_width("A", 1.0), 5.0);
         assert_eq!(text_width("AB", 1.0), 11.0);
         assert_eq!(text_width("AB", 2.0), 22.0);
+    }
+
+    #[test]
+    fn camera_maps_canvas_top_left_to_ndc_top_left() {
+        use macroquad::camera::Camera;
+        let cam = camera_for((100, 50, 1920, 1080));
+        assert_eq!(cam.viewport, Some((100, 50, 1920, 1080)));
+        assert!(
+            cam.zoom.x > 0.0 && cam.zoom.y > 0.0,
+            "zoom must be positive; Camera2D flips y for on-screen cameras"
+        );
+        let m = cam.matrix();
+        // Virtual top-left (0,0) must land on NDC (-1, +1) = top-left of the screen.
+        let tl = m * Vec4::new(0.0, 0.0, 0.0, 1.0);
+        assert!((tl.x + 1.0).abs() < 1e-5, "left edge: {tl:?}");
+        assert!(
+            (tl.y - 1.0).abs() < 1e-5,
+            "top edge (y-down on screen): {tl:?}"
+        );
+        // Virtual bottom-right (480,270) must land on NDC (+1, -1).
+        let br = m * Vec4::new(VIRTUAL_W, VIRTUAL_H, 0.0, 1.0);
+        assert!(
+            (br.x - 1.0).abs() < 1e-5 && (br.y + 1.0).abs() < 1e-5,
+            "bottom-right: {br:?}"
+        );
+        // A lower-on-screen point (larger virtual y) must map to a smaller NDC y.
+        let low = m * Vec4::new(0.0, 100.0, 0.0, 1.0);
+        let high = m * Vec4::new(0.0, 10.0, 0.0, 1.0);
+        assert!(
+            low.y < high.y,
+            "virtual y must increase downwards: low={low:?} high={high:?}"
+        );
+    }
+
+    #[test]
+    fn flip_rows_vertical_reverses_row_order() {
+        // 2x3 image (width 2, height 3), one byte per pixel for brevity in a 4-byte RGBA layout
+        let mut img = vec![
+            1, 1, 1, 1, 1, 1, 1, 1, // row 0
+            2, 2, 2, 2, 2, 2, 2, 2, // row 1
+            3, 3, 3, 3, 3, 3, 3, 3, // row 2
+        ];
+        flip_rows_vertical(&mut img, 2, 3);
+        assert_eq!(&img[0..8], &[3u8; 8]);
+        assert_eq!(&img[8..16], &[2u8; 8]);
+        assert_eq!(&img[16..24], &[1u8; 8]);
     }
 
     #[test]

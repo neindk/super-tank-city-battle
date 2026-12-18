@@ -9,6 +9,7 @@
 //!
 //! Optional CLI flags (mostly for development / screenshots):
 //!   --windowed           start in a window instead of borderless fullscreen
+//!   --fullscreen         force borderless fullscreen (also with --shot)
 //!   --mute               disable sound effects
 //!   --scene <name>       title | intro | play | paused | clear | gameover | victory | sprites
 //!   --stage <1-35>       stage for intro/play/paused/clear/gameover scenes
@@ -35,6 +36,7 @@ use super_tank::TICK;
 #[derive(Clone, Debug)]
 struct Args {
     windowed: bool,
+    fullscreen: bool,
     mute: bool,
     shot: Option<String>,
     frames: u32,
@@ -48,6 +50,7 @@ impl Default for Args {
     fn default() -> Self {
         Self {
             windowed: false,
+            fullscreen: false,
             mute: false,
             shot: None,
             frames: 3,
@@ -65,6 +68,7 @@ fn parse_args() -> Args {
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--windowed" => a.windowed = true,
+            "--fullscreen" => a.fullscreen = true,
             "--mute" => a.mute = true,
             "--demo" => a.demo = true,
             "--shot" => a.shot = it.next(),
@@ -86,7 +90,7 @@ fn parse_args() -> Args {
 
 fn window_conf() -> Conf {
     let args = parse_args();
-    let windowed = args.windowed || args.shot.is_some();
+    let windowed = windowed_mode(&args);
     Conf {
         window_title: "Super Tank City Battle".to_owned(),
         window_width: if windowed { 960 } else { 1920 },
@@ -123,6 +127,11 @@ fn demo_input(tick: u32) -> FrameInput {
         },
         ..Default::default()
     }
+}
+
+/// True when the window should start windowed rather than borderless fullscreen.
+fn windowed_mode(args: &Args) -> bool {
+    args.windowed || (args.shot.is_some() && !args.fullscreen)
 }
 
 fn setup_scene(game: &mut Game, args: &Args) {
@@ -218,7 +227,7 @@ async fn main() {
         }
     }
 
-    let mut fullscreen = !(args.windowed || args.shot.is_some());
+    let mut fullscreen = !windowed_mode(&args);
     let mut held_dir: Option<Dir> = None;
     let mut accumulator = 0.0f32;
     let mut last_time = get_time() as f32;
@@ -344,7 +353,12 @@ async fn main() {
         if let Some(path) = &args.shot {
             if frame_count >= args.frames.max(1) {
                 let img = get_screen_data();
-                save_png(path, img.width as u32, img.height as u32, &img.bytes);
+                let (w, h) = (img.width as usize, img.height as usize);
+                // get_screen_data() reads the GL framebuffer bottom-up; flip it
+                // so the PNG matches what is presented on screen.
+                let mut rgba = img.bytes;
+                render::flip_rows_vertical(&mut rgba, w, h);
+                save_png(path, w as u32, h as u32, &rgba);
                 println!(
                     "saved {path} ({}x{}, viewport {:?})",
                     img.width, img.height, vp
