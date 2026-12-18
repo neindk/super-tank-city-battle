@@ -102,7 +102,7 @@ To build just for the current machine: `cargo build --release`, then run
 | Method | Pros | Cons |
 |---|---|---|
 | **`./scripts/build-all.sh` on a Mac (Recommended)** | One command produces a universal macOS binary (arm64 + x86_64) and cross-compiles a Windows x86_64 `.exe`, packaged as zips in `dist/`; fully local and reproducible | The Windows cross-build needs `zig` and `cargo-zigbuild` (`brew install zig`, `cargo install cargo-zigbuild --locked`); the cross-built `.exe` is verified as a PE32+ GUI binary but was not launched on real Windows hardware here |
-| **GitHub Actions workflow** (`.github/workflows/build.yml`) | Builds natively on macOS runners and a real `windows-latest` MSVC runner; also runs fmt, clippy and tests; uploads zip artifacts and attaches them to `v*` tag releases | Requires pushing the repository to GitHub; binaries come from the Actions run or Releases page |
+| **GitHub Actions workflow** (`.github/workflows/build.yml`) | Builds natively on macOS runners and a real `windows-latest` MSVC runner; also runs fmt, clippy and tests; uploads zip artifacts and attaches them to tag releases | Requires pushing the repository to GitHub; binaries come from the Actions run or Releases page |
 | **Native build on a Windows PC** | The standard supported Windows toolchain (MSVC); best for debugging Windows-specific issues | Needs rustup plus the Visual Studio C++ Build Tools (C++ workload) installed on the Windows machine |
 
 ### On macOS
@@ -142,8 +142,8 @@ cargo zigbuild --release --target x86_64-pc-windows-gnu
 - `macos` — builds arm64 and x86_64, merges them with `lipo` into
   `SuperTankCityBattle-macos-universal.zip`.
 - `windows` — builds with MSVC on `windows-latest` into `SuperTankCityBattle-windows-x86_64.zip`.
-- `release` — on `v*` tags, both zips are attached to a GitHub release
-  (for example `git tag v0.1.0 && git push --tags`).
+- `release` — on any version tag, both zips are attached to a GitHub release
+  (for example `git tag alpha && git push origin alpha`, or `v0.1.0`).
 
 Artifacts appear on the workflow run page (Actions → Build → Artifacts) or on the Releases page
 for tags.
