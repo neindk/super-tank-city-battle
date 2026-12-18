@@ -14,7 +14,9 @@ name = "super-tank-city-battle"
 path = "src/main.rs"
 
 [dependencies]
-macroquad = "0.4"
+# `audio` is an opt-in feature of Macroquad 0.4 (its default feature set is empty);
+# without it the audio module is a dummy that only prints a warning.
+macroquad = { version = "0.4", features = ["audio"] }
 png = "0.18"
 
 [profile.release]
