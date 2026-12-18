@@ -1,0 +1,195 @@
+//! Shells: movement, terrain destruction, tank hits and shell-vs-shell cancels.
+
+use crate::audio::Sfx;
+use crate::grid::{Cell, Dir};
+use crate::tank::rects_overlap;
+use crate::world::{Effect, World};
+use crate::{CELL, FIELD_H, FIELD_W, GRID_N};
+
+/// Half of the 8x8 shell hitbox.
+pub const BULLET_HALF: f32 = 4.0;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Bullet {
+    /// Centre position in logical pixels.
+    pub x: f32,
+    pub y: f32,
+    pub dir: Dir,
+    pub speed: f32,
+    pub owner_id: u32,
+    pub from_player: bool,
+    /// Player star level at fire time; `3` breaks steel.
+    pub power: u8,
+    // (bullets are removed when dead; this flag is kept for clarity in the loop)
+}
+
+impl Bullet {
+    pub fn new(x: f32, y: f32, dir: Dir, speed: f32, owner_id: u32, from_player: bool, power: u8) -> Self {
+        Self {
+            x,
+            y,
+            dir,
+            speed,
+            owner_id,
+            from_player,
+            power,
+        }
+    }
+}
+
+/// Resolve a shell hitting the terrain. Returns true if the shell is consumed.
+fn terrain_hit(w: &mut World, b: &Bullet) -> bool {
+    // Cells covered along the perpendicular axis (bullet is 8 px wide).
+    let (a0, a1) = if b.dir.is_horizontal() {
+        let r0 = (((b.y - BULLET_HALF + 0.01) / CELL).floor() as i32).clamp(0, GRID_N as i32 - 1);
+        let r1 = (((b.y + BULLET_HALF - 0.01) / CELL).floor() as i32).clamp(0, GRID_N as i32 - 1);
+        (r0 as usize, r1 as usize)
+    } else {
+        let c0 = (((b.x - BULLET_HALF + 0.01) / CELL).floor() as i32).clamp(0, GRID_N as i32 - 1);
+        let c1 = (((b.x + BULLET_HALF - 0.01) / CELL).floor() as i32).clamp(0, GRID_N as i32 - 1);
+        (c0 as usize, c1 as usize)
+    };
+
+    // Leading-edge cell along the direction of travel.
+    let lead: i32 = match b.dir {
+        Dir::Right => ((b.x + BULLET_HALF - 0.01) / CELL).floor() as i32,
+        Dir::Left => ((b.x - BULLET_HALF + 0.01) / CELL).floor() as i32,
+        Dir::Down => ((b.y + BULLET_HALF - 0.01) / CELL).floor() as i32,
+        Dir::Up => ((b.y - BULLET_HALF + 0.01) / CELL).floor() as i32,
+    };
+    if lead < 0 || lead >= GRID_N as i32 {
+        return false;
+    }
+    let lead = lead as usize;
+
+    let mut bricks: Vec<(usize, usize)> = Vec::new();
+    let mut steels: Vec<(usize, usize)> = Vec::new();
+    let mut hit_base = false;
+    for a in a0..=a1 {
+        let (cx, cy) = if b.dir.is_horizontal() { (lead, a) } else { (a, lead) };
+        match w.grid.cells[cy][cx] {
+            Cell::Brick => bricks.push((cx, cy)),
+            Cell::Steel => steels.push((cx, cy)),
+            Cell::Base => hit_base = true,
+            _ => {}
+        }
+    }
+    if bricks.is_empty() && steels.is_empty() && !hit_base {
+        return false;
+    }
+
+    if hit_base {
+        w.destroy_base();
+        return true;
+    }
+    let mut broke_something = false;
+    for (cx, cy) in bricks {
+        w.grid.cells[cy][cx] = Cell::Empty;
+        broke_something = true;
+    }
+    let mut steel_clink = false;
+    for (cx, cy) in steels {
+        if b.power >= 3 {
+            w.grid.cells[cy][cx] = Cell::Empty;
+            broke_something = true;
+        } else {
+            steel_clink = true;
+        }
+    }
+    if steel_clink {
+        w.events.push(Sfx::SteelHit);
+    } else if broke_something {
+        w.events.push(Sfx::BrickHit);
+    }
+    true
+}
+
+/// Move all shells in sub-steps no larger than 3 px and resolve collisions,
+/// then cancel player shells against enemy shells.
+pub fn update_bullets(w: &mut World, dt: f32) {
+    let n = w.bullets.len();
+    let mut dead = vec![false; n];
+
+    for bi in 0..n {
+        if dead[bi] {
+            continue;
+        }
+        let mut b = w.bullets[bi];
+        let mut remaining = b.speed * dt;
+        while remaining > 0.0 {
+            let step = remaining.min(3.0);
+            remaining -= step;
+            b.x += b.dir.dx() * step;
+            b.y += b.dir.dy() * step;
+
+            if b.x < -BULLET_HALF || b.x > FIELD_W + BULLET_HALF || b.y < -BULLET_HALF || b.y > FIELD_H + BULLET_HALF {
+                dead[bi] = true;
+                break;
+            }
+            if terrain_hit(w, &b) {
+                dead[bi] = true;
+                break;
+            }
+            let (bx, by) = (b.x - BULLET_HALF, b.y - BULLET_HALF);
+            if b.from_player {
+                let mut hit_idx = None;
+                for (ei, e) in w.enemies.iter().enumerate() {
+                    if e.tank.alive
+                        && rects_overlap(bx, by, 8.0, 8.0, e.tank.x, e.tank.y, 16.0, 16.0)
+                    {
+                        hit_idx = Some(ei);
+                        break;
+                    }
+                }
+                if let Some(ei) = hit_idx {
+                    dead[bi] = true;
+                    w.hit_enemy(ei);
+                    break;
+                }
+            } else if w.player.active() {
+                let t = &w.player.tank;
+                if rects_overlap(bx, by, 8.0, 8.0, t.x, t.y, 16.0, 16.0) {
+                    dead[bi] = true;
+                    if w.player.shield_t > 0.0 {
+                        w.effects.push(Effect::spark(b.x, b.y));
+                        w.events.push(Sfx::SteelHit);
+                    } else {
+                        w.kill_player();
+                    }
+                    break;
+                }
+            }
+        }
+        w.bullets[bi] = b;
+    }
+
+    // Player shells cancel enemy shells on contact.
+    for i in 0..n {
+        if dead[i] || !w.bullets[i].from_player {
+            continue;
+        }
+        for j in 0..n {
+            if dead[j] || w.bullets[j].from_player || i == j {
+                continue;
+            }
+            let dx = (w.bullets[i].x - w.bullets[j].x).abs();
+            let dy = (w.bullets[i].y - w.bullets[j].y).abs();
+            if dx < 8.0 && dy < 8.0 {
+                let sx = (w.bullets[i].x + w.bullets[j].x) * 0.5;
+                let sy = (w.bullets[i].y + w.bullets[j].y) * 0.5;
+                dead[i] = true;
+                dead[j] = true;
+                w.effects.push(Effect::spark(sx, sy));
+                break;
+            }
+        }
+    }
+
+    // Compact: keep live shells in order.
+    let mut idx = 0;
+    w.bullets.retain(|_| {
+        let keep = !dead[idx];
+        idx += 1;
+        keep
+    });
+}

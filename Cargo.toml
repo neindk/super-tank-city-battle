@@ -1,0 +1,29 @@
+[package]
+name = "super-tank-city-battle"
+version = "0.1.0"
+edition = "2021"
+description = "A Battle City-inspired top-down tank arcade game, written in Rust with Macroquad"
+license = "MIT"
+
+[lib]
+name = "super_tank"
+path = "src/lib.rs"
+
+[[bin]]
+name = "super-tank-city-battle"
+path = "src/main.rs"
+
+[dependencies]
+macroquad = "0.4"
+png = "0.18"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
