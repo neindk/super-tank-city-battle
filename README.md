@@ -19,10 +19,11 @@ tanks per stage across 35 original stages — solo, with a keyboard, in crisp pi
   (26×26 destructible 8 px sub-cells, so brick walls crumble piece by piece).
 - **Four enemy classes** — Basic, Fast, Power and Armor (4 hits, changes colour as it wears down),
   with spawn-flash warnings and flashing bonus carriers.
-- **Six power-ups** from flashing carriers: Star (faster shells → twin shells → shells break steel;
-  each star level also absorbs one enemy hit), Grenade (clears the field), Helmet (shield),
-  Shovel (turns the base wall to steel), **Life Up** (tank icon: +1 tank for the stage, with a
-  `+1 LIFE` popup and HUD counter flash) and Clock (freezes enemies).
+- **Six power-ups** from flashing carriers: Star (up to 5★: faster shells at 1★ → twin shells at 2★
+  → steel-breaking shells at 3★ → triple shells at 4★ → ultra-fast shells at 5★; each star level
+  also absorbs one enemy hit), Grenade (clears the field), Helmet (shield), Shovel (turns the
+  base wall to steel), **Life Up** (tank icon: +1 tank for the stage, with a `+1 LIFE` popup and
+  HUD counter flash) and Clock (freezes enemies).
 - **Full game flow** — title, stage intro with enemy roster preview, play, pause, stage-clear
   tally, game over and a victory screen, plus a persistent high score.
 - **Pixel-perfect FHD** — everything renders on a 480×270 virtual canvas that integer-scales to
@@ -86,7 +87,7 @@ To build just for the current machine: `cargo build --release`, then run
   (the HUD lives counter shows the current stage's tanks). You also get one extra tank once at
   20,000 points, plus one for each Life Up power-up collected that stage. Dying resets your
   star level; respawning grants a short shield.
-- **Terrain:** bricks break in 8 px pieces; steel only yields to a 3-star player shell; tanks
+- **Terrain:** bricks break in 8 px pieces; steel only yields to a 3★+ player shell; tanks
   cannot cross water but shells fly over it; trees hide anything beneath them; ice makes tanks
   slide.
 - **Enemies:** Basic (100 pts), Fast (200), Power (300, rapid heavy shells) and Armor (400, four
@@ -97,11 +98,16 @@ To build just for the current machine: `cargo build --release`, then run
   enemy shell does **not** decrease your lives. Instead it knocks your fire power down one level
   (`-1 POWER` popup, descending jingle) and gives a brief 1.2 s shield. Only at base fire power
   (0 stars) does a hit destroy your tank and cost a life. On death the star level resets to 0.
-- **Power-ups:** Star (upgrade, max 3; also absorbs hits as above), Grenade (destroys every active
-  enemy), Helmet (10 s shield), Shovel (base wall becomes steel for 15 s, flashing before it
-  reverts), **Life Up** (tank icon: +1 tank — a `+1 LIFE` popup appears and the LIVES counter
-  flashes) and Clock (freezes enemies for 8 s). New drops replace any power-up already on the
-  field. Pick them up by driving over them.
+- **Power-ups:** Star (fire-power upgrade, max **5★**; also absorbs hits as above — the HUD STAR
+  row shows six boxes for levels 0-5), Grenade (destroys every active enemy), Helmet (10 s
+  shield), Shovel (base wall becomes steel for 15 s, flashing before it reverts), **Life Up**
+  (tank icon: +1 tank — a `+1 LIFE` popup appears and the LIVES counter flashes) and Clock
+  (freezes enemies for 8 s). New drops replace any power-up already on the field. Pick them up
+  by driving over them.
+- **Star levels:** 0★ = 1 shell @ 200 px/s · 1★ = 1 shell @ 290 px/s · 2★ = 2 shells @ 290 px/s ·
+  3★ = 2 shells @ 290 px/s that also break steel · 4★ = **3 shells** @ 290 px/s, steel-breaking ·
+  5★ = 3 shells @ **380 px/s**, steel-breaking. Each enemy hit knocks the level down by one
+  instead of costing a life while you are above 0★.
 - **Scoring:** points for every kill, a per-stage tally screen with the breakdown, and a high
   score saved in the per-user data directory: `~/Library/Application Support/SuperTankCityBattle/`
   on macOS, `%APPDATA%\SuperTankCityBattle\` on Windows, `~/.local/share/super-tank-city-battle/`

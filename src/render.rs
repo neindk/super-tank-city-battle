@@ -13,7 +13,7 @@ use crate::grid::{Cell, Dir, BASE_RING, BASE_X, BASE_Y, SPAWN_POINTS};
 use crate::powerup::PowerUpKind;
 use crate::sprites::{Sprite, Sprites};
 use crate::stage::BONUS_INDICES;
-use crate::tank::TankKind;
+use crate::tank::{TankKind, MAX_STAR};
 use crate::world::{
     Effect, EffectKind, Outcome, World, CLOCK_TIME, HELMET_TIME, SHOVEL_TIME, SHOVEL_WARN_TIME,
 };
@@ -1319,10 +1319,10 @@ fn draw_hud(game: &Game, w: Option<&World>, sprites: &Sprites) {
     );
     rect(px + 10.0, py + 151.0, PANEL_W - 20.0, 1.0, C_PANEL_LINE);
 
-    // Star pips (4 levels).
+    // Star pips (0..=MAX_STAR, i.e. six boxes for levels 0-5).
     draw_text(px + 10.0, py + 159.0, "STAR", 1.0, C_TEXT_LABEL);
     let star = w.map(|w| w.player.star as usize).unwrap_or(0);
-    for i in 0..4 {
+    for i in 0..=MAX_STAR as usize {
         let bx = px + 52.0 + i as f32 * 16.0;
         let by = py + 156.0;
         if i < star {

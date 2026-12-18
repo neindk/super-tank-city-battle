@@ -6,6 +6,9 @@ use crate::{CELL, FIELD_W, TANK_SIZE};
 pub const PLAYER_SPEED: f32 = 48.0;
 pub const PLAYER_BULLET_SPEED: f32 = 200.0;
 pub const PLAYER_BULLET_FAST_SPEED: f32 = 290.0;
+pub const PLAYER_BULLET_ULTRA_SPEED: f32 = 380.0;
+/// Highest fire-power level reachable with Star power-ups.
+pub const MAX_STAR: u8 = 5;
 pub const PLAYER_FIRE_CD: f32 = 0.24;
 pub const SPAWN_SHIELD: f32 = 3.0;
 pub const RESPAWN_DELAY: f32 = 1.5;
@@ -231,7 +234,8 @@ pub fn advance_tank(
 #[derive(Clone, Debug)]
 pub struct Player {
     pub tank: Tank,
-    /// 0..=3 stars: 1 = faster shell, 2 = two shells, 3 = shells break steel.
+    /// 0..=MAX_STAR stars: 1 = faster shell, 2 = two shells, 3 = shells break
+    /// steel, 4 = three shells, 5 = ultra-fast shells.
     pub star: u8,
     /// Remaining seconds of shield (helmet pickup or respawn shield).
     pub shield_t: f32,
@@ -265,7 +269,9 @@ impl Player {
     }
 
     pub fn max_bullets(&self) -> usize {
-        if self.star >= 2 {
+        if self.star >= 4 {
+            3
+        } else if self.star >= 2 {
             2
         } else {
             1
@@ -273,7 +279,9 @@ impl Player {
     }
 
     pub fn bullet_speed(&self) -> f32 {
-        if self.star >= 1 {
+        if self.star >= MAX_STAR {
+            PLAYER_BULLET_ULTRA_SPEED
+        } else if self.star >= 1 {
             PLAYER_BULLET_FAST_SPEED
         } else {
             PLAYER_BULLET_SPEED

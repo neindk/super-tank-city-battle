@@ -10,8 +10,8 @@ use crate::rng::Rng;
 use crate::stage::BONUS_INDICES;
 use crate::stages;
 use crate::tank::{
-    advance_tank, rects_overlap, turn_tank, Player, Tank, TankKind, PLAYER_FIRE_CD, RESPAWN_DELAY,
-    SPAWN_SHIELD,
+    advance_tank, rects_overlap, turn_tank, Player, Tank, TankKind, MAX_STAR, PLAYER_FIRE_CD,
+    RESPAWN_DELAY, SPAWN_SHIELD,
 };
 use crate::{
     CELL, ENEMIES_PER_STAGE, EXTRA_LIFE_SCORE, FIELD_H, FIELD_W, MAX_ACTIVE_ENEMIES, TANK_SIZE,
@@ -426,7 +426,7 @@ impl World {
     pub fn apply_powerup(&mut self, kind: PowerUpKind) {
         match kind {
             PowerUpKind::Star => {
-                self.player.star = (self.player.star + 1).min(3);
+                self.player.star = (self.player.star + 1).min(MAX_STAR);
                 self.events.push(Sfx::PowerPickup);
             }
             PowerUpKind::Grenade => {
@@ -1049,15 +1049,80 @@ mod tests {
     }
 
     #[test]
-    fn star_powerups_upgrade_and_cap() {
+    fn star_powerups_upgrade_to_five_and_cap() {
+        use crate::tank::{
+            PLAYER_BULLET_FAST_SPEED, PLAYER_BULLET_SPEED, PLAYER_BULLET_ULTRA_SPEED,
+        };
         let mut w = open_world();
-        for _ in 0..5 {
+        assert_eq!(
+            w.player.bullet_speed(),
+            PLAYER_BULLET_SPEED,
+            "base speed at 0 stars"
+        );
+        let mut levels = Vec::new();
+        for _ in 0..MAX_STAR {
+            w.apply_powerup(PowerUpKind::Star);
+            levels.push((
+                w.player.star,
+                w.player.max_bullets(),
+                w.player.bullet_speed(),
+                w.player.bullet_power(),
+            ));
+        }
+        assert_eq!(
+            levels,
+            vec![
+                (1, 1, PLAYER_BULLET_FAST_SPEED, 1),
+                (2, 2, PLAYER_BULLET_FAST_SPEED, 2),
+                (3, 2, PLAYER_BULLET_FAST_SPEED, 3),
+                (4, 3, PLAYER_BULLET_FAST_SPEED, 4),
+                (5, 3, PLAYER_BULLET_ULTRA_SPEED, 5),
+            ]
+        );
+        // Further Stars are wasted once the cap is reached.
+        w.apply_powerup(PowerUpKind::Star);
+        assert_eq!(w.player.star, MAX_STAR, "capped at 5 stars");
+        assert_eq!(w.player.max_bullets(), 3);
+    }
+
+    #[test]
+    fn five_star_tank_fires_three_shells_and_absorbs_five_hits() {
+        let mut w = open_world();
+        for _ in 0..6 {
             w.apply_powerup(PowerUpKind::Star);
         }
-        assert_eq!(w.player.star, 3);
-        assert_eq!(w.player.max_bullets(), 2);
-        assert_eq!(w.player.bullet_power(), 3);
-        assert!(w.player.bullet_speed() > crate::tank::PLAYER_BULLET_SPEED);
+        assert_eq!(w.player.star, 5);
+        // Three shells can be in flight at once (hold-fire cooldown reset).
+        assert!(w.player_fire());
+        w.player.fire_hold_t = 0.0;
+        assert!(w.player_fire());
+        w.player.fire_hold_t = 0.0;
+        assert!(w.player_fire());
+        w.player.fire_hold_t = 0.0;
+        assert!(!w.player_fire(), "a fourth shell is refused at 3 max");
+        assert_eq!(w.bullets.len(), 3);
+        w.bullets.clear();
+
+        // Each enemy hit takes one star, never a life, until the tank is at 0.
+        for expected_star in (0..5).rev() {
+            w.player.shield_t = 0.0;
+            let (cx, cy) = (w.player.tank.cx(), w.player.tank.cy());
+            w.bullets
+                .push(Bullet::new(cx, cy, Dir::Up, 100.0, 9100, false, 0));
+            w.step(1.0 / 60.0, &PlayerInput::default());
+            assert_eq!(w.player.star, expected_star);
+            assert_eq!(w.lives, 3, "lives untouched while stars remain");
+            assert!(w.player.active());
+        }
+        assert_eq!(w.player.star, 0);
+        // The sixth hit at base power destroys the tank and costs a life.
+        w.player.shield_t = 0.0;
+        let (cx, cy) = (w.player.tank.cx(), w.player.tank.cy());
+        w.bullets
+            .push(Bullet::new(cx, cy, Dir::Up, 100.0, 9100, false, 0));
+        w.step(1.0 / 60.0, &PlayerInput::default());
+        assert!(!w.player.active());
+        assert_eq!(w.lives, 2);
     }
 
     #[test]
