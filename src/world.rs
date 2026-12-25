@@ -187,6 +187,51 @@ impl Effect {
     }
 }
 
+/// Power-up state kept when a stage is cleared and applied to the next stage.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct CarriedPowers {
+    pub star: u8,
+    pub shield_t: f32,
+    pub freeze_t: f32,
+    pub shovel_t: f32,
+    pub destroy_t: f32,
+    pub split_t: f32,
+    pub speed_t: f32,
+    pub double_t: f32,
+}
+
+impl CarriedPowers {
+    /// Snapshot the player's power-ups at the moment a stage is cleared.
+    pub fn capture(w: &World) -> Self {
+        Self {
+            star: w.player.star,
+            shield_t: w.player.shield_t,
+            freeze_t: w.freeze_t,
+            shovel_t: w.shovel_t,
+            destroy_t: w.destroy_t,
+            split_t: w.split_t,
+            speed_t: w.speed_t,
+            double_t: w.double_t,
+        }
+    }
+
+    /// Apply carried power-ups to a freshly created world. The normal
+    /// start-of-stage shield is kept if it is longer than the carried one.
+    pub fn apply(&self, w: &mut World) {
+        w.player.star = self.star.min(MAX_STAR);
+        w.player.shield_t = w.player.shield_t.max(self.shield_t.max(0.0));
+        w.freeze_t = self.freeze_t.max(0.0);
+        w.shovel_t = self.shovel_t.max(0.0);
+        if w.shovel_t > 0.0 {
+            w.set_ring_avoiding_tanks(Cell::Steel);
+        }
+        w.destroy_t = self.destroy_t.max(0.0);
+        w.split_t = self.split_t.max(0.0);
+        w.speed_t = self.speed_t.max(0.0);
+        w.double_t = self.double_t.max(0.0);
+    }
+}
+
 pub struct World {
     pub stage_index: usize,
     pub grid: Grid,
@@ -792,6 +837,43 @@ mod tests {
         assert_eq!(w.player.bullet_power(), 3);
         let w = World::new(1, 0, 3, false, 99);
         assert_eq!(w.player.star, MAX_STAR);
+    }
+
+    #[test]
+    fn carried_powers_apply_to_a_fresh_world() {
+        let powers = CarriedPowers {
+            star: 99,
+            shield_t: 8.0,
+            freeze_t: 1.5,
+            shovel_t: 5.0,
+            destroy_t: 2.0,
+            split_t: 3.0,
+            speed_t: 4.0,
+            double_t: 0.5,
+        };
+        let mut w = World::new(1, 0, 3, false, 0);
+        powers.apply(&mut w);
+        assert_eq!(w.player.star, MAX_STAR);
+        assert_eq!(w.player.shield_t, 8.0);
+        assert_eq!(w.freeze_t, 1.5);
+        assert_eq!(w.shovel_t, 5.0);
+        assert_eq!(w.destroy_t, 2.0);
+        assert_eq!(w.split_t, 3.0);
+        assert_eq!(w.speed_t, 4.0);
+        assert_eq!(w.double_t, 0.5);
+        for &(cx, cy) in &crate::grid::BASE_RING {
+            assert_eq!(w.grid.get(cx, cy), Cell::Steel);
+        }
+
+        // A shorter carried shield never reduces the normal spawn shield.
+        let mut w = World::new(1, 0, 3, false, 0);
+        CarriedPowers {
+            shield_t: 0.5,
+            ..Default::default()
+        }
+        .apply(&mut w);
+        assert_eq!(w.player.shield_t, SPAWN_SHIELD);
+        assert_eq!(w.grid.get(12, 23), Cell::Brick);
     }
 
     #[test]

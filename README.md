@@ -91,10 +91,12 @@ To build just for the current machine: `cargo build --release`, then run
   **End Game** (abandon the run and return to the title screen) and **Quit Game** (close the
   game). Your high score is saved when you end or quit a run.
 - You start each stage with **3 tanks** — remaining lives reset to 3 whenever you clear a stage
-  (the HUD lives counter shows the current stage's tanks), while your star level is kept and
-  carries over to the next stage. You also get one extra tank once at 20,000 points, plus one
-  for each Life Up power-up collected that stage. Dying resets your star level and temporary
-  buffs; respawning grants a short shield.
+  (the HUD lives counter shows the current stage's tanks), while **all power-up state** is kept
+  and carries over to the next stage: star level plus the remaining timers of every active
+  effect (shield, Clock freeze, Shovel, Destroy, Split, Speed and Double). An active Shovel
+  starts the next stage with a steel ring and an active Clock keeps enemies frozen. You also get
+  one extra tank once at 20,000 points, plus one for each Life Up power-up collected that stage.
+  Dying resets your star level and temporary buffs; respawning grants a short shield.
 - **Terrain:** bricks break in 8 px pieces; steel only yields to a 3★+ player shell (or Destroy
   shells); tanks cannot cross water but shells fly over it; trees hide anything beneath them;
   **brush** also hides tanks and shells pass over it, but 3★+ shells cut it away; ice makes tanks
@@ -107,7 +109,7 @@ To build just for the current machine: `cargo build --release`, then run
   enemy shell does **not** decrease your lives. Instead it knocks your fire power down one level
   (`-1 POWER` popup, descending jingle) and gives a brief 1.2 s shield. Only at base fire power
   (0 stars) does a hit destroy your tank and cost a life. On death the star level resets to 0;
-  clearing a stage keeps it for the next stage.
+  clearing a stage keeps it (and every active power-up timer) for the next stage.
 - **Power-ups:** Star (fire-power upgrade, max **5★**; also absorbs hits as above — the HUD STAR
   row shows six boxes for levels 0-5), Grenade (destroys every active enemy), Helmet (10 s
   shield), Shovel (base wall becomes steel for 15 s, flashing before it reverts), **Life Up**
@@ -117,7 +119,8 @@ To build just for the current machine: `cargo build --release`, then run
   (+50% movement speed for 10 s), **Repair** (instantly restores the eagle's ring wall to full
   brick, or steel while a Shovel is active) and **Double** (10 s: shells deal double damage, so
   armored tanks fall in two hits). Timed effects show as compact bars in the HUD panel. New
-  drops replace any power-up already on the field. Pick them up by driving over them.
+  drops replace any power-up already on the field. Pick them up by driving over them. Clearing
+  a stage carries all active power-up effects into the next stage with their timers intact.
 - **Star levels:** 0★ = 1 shell @ 200 px/s · 1★ = 1 shell @ 290 px/s · 2★ = 2 shells @ 290 px/s ·
   3★ = 2 shells @ 290 px/s that also break steel · 4★ = **3 shells** @ 290 px/s, steel-breaking ·
   5★ = 3 shells @ **380 px/s**, steel-breaking. Each enemy hit knocks the level down by one
@@ -214,7 +217,7 @@ tests/
 ### Tests and checks
 
 ```sh
-cargo test                                   # 56 unit tests + all-stage smoke test
+cargo test                                   # 76 unit tests + all-stage smoke test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```

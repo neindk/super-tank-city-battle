@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use crate::audio::Sfx;
 use crate::score;
-use crate::world::{Outcome, PlayerInput, Tally, World};
+use crate::world::{CarriedPowers, Outcome, PlayerInput, Tally, World};
 use crate::{STAGE_COUNT, START_LIVES};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -103,8 +103,8 @@ pub struct Game {
     pub tally: Tally,
     /// Score at the start of the current stage.
     pub stage_start_score: u32,
-    /// Star level kept from the last cleared stage (resets on a new game/death).
-    pub carried_star: u8,
+    /// All active power-up state kept from the last cleared stage.
+    pub carried: CarriedPowers,
     /// Currently highlighted item on the pause menu.
     pub pause_item: PauseItem,
     /// Set when the player picks "QUIT GAME"; the main loop then exits.
@@ -128,7 +128,7 @@ impl Game {
             world: None,
             tally: Tally::default(),
             stage_start_score: 0,
-            carried_star: 0,
+            carried: CarriedPowers::default(),
             pause_item: PauseItem::Resume,
             quit_requested: false,
             events: Vec::new(),
@@ -161,7 +161,7 @@ impl Game {
                     self.events.push(Sfx::Pause);
                     return;
                 }
-                let (outcome, star) = {
+                let (outcome, powers) = {
                     let Some(w) = self.world.as_mut() else { return };
                     w.step(dt, &input.player);
                     self.score = w.score;
@@ -169,16 +169,16 @@ impl Game {
                     self.extra_life_given = w.extra_life_given;
                     self.events.append(&mut w.events);
                     self.tally = w.tally;
-                    (w.outcome, w.player.star)
+                    (w.outcome, CarriedPowers::capture(w))
                 };
                 match outcome {
                     Some(Outcome::StageCleared) => {
                         self.world = None;
                         // Clearing a stage restores the full set of tanks:
                         // remaining lives reset for the next stage (and its
-                        // HUD lives display). Fire power is kept for the next stage.
+                        // HUD lives display). All power-up state is kept.
                         self.lives = START_LIVES;
-                        self.carried_star = star;
+                        self.carried = powers;
                         self.screen = Screen::StageClear;
                         self.timer = 0.0;
                         self.refresh_hi_score();
@@ -271,7 +271,7 @@ impl Game {
         self.stage = 0;
         self.new_hi_score = false;
         self.tally = Tally::default();
-        self.carried_star = 0;
+        self.carried = CarriedPowers::default();
         self.begin_stage();
     }
 
@@ -279,13 +279,15 @@ impl Game {
         self.stage_start_score = self.score;
         // Every stage starts with the full set of tanks.
         self.lives = START_LIVES;
-        self.world = Some(World::new(
+        let mut world = World::new(
             self.stage,
             self.score,
             self.lives,
             self.extra_life_given,
-            self.carried_star,
-        ));
+            self.carried.star,
+        );
+        self.carried.apply(&mut world);
+        self.world = Some(world);
         self.screen = Screen::StageIntro;
         self.timer = 0.0;
         self.events.push(Sfx::StageStart);
@@ -318,7 +320,7 @@ impl Game {
         self.new_hi_score = false;
         self.stage = stage.min(STAGE_COUNT - 1);
         self.tally = Tally::default();
-        self.carried_star = 0;
+        self.carried = CarriedPowers::default();
         self.begin_stage();
     }
 
@@ -737,7 +739,7 @@ mod tests {
             }
         }
         assert_eq!(g.screen, Screen::StageClear);
-        assert_eq!(g.carried_star, 3, "star level kept on the clear screen");
+        assert_eq!(g.carried.star, 3, "star level kept on the clear screen");
 
         for _ in 0..60 {
             g.update(1.0 / 60.0, &FrameInput::default());
@@ -765,8 +767,84 @@ mod tests {
 
         // A fresh game starts back at 0 stars.
         g.start_new_game();
-        assert_eq!(g.carried_star, 0);
+        assert_eq!(g.carried.star, 0);
         assert_eq!(g.world.as_ref().unwrap().player.star, 0);
+    }
+
+    #[test]
+    fn all_powers_carry_over_when_a_stage_is_cleared() {
+        let mut g = Game::new(0, tmp_path("all_powers"));
+        g.start_new_game();
+        g.debug_skip_intro();
+        {
+            let w = g.world.as_mut().unwrap();
+            w.player.star = 2;
+            w.player.shield_t = 4.7;
+            w.freeze_t = 5.0;
+            w.shovel_t = 9.0;
+            w.destroy_t = 4.0;
+            w.split_t = 7.0;
+            w.speed_t = 3.0;
+            w.double_t = 2.0;
+            // Mark cleared without advancing timers, so values transfer exactly.
+            w.outcome = Some(Outcome::StageCleared);
+        }
+        g.update(1.0 / 60.0, &FrameInput::default());
+        assert_eq!(g.screen, Screen::StageClear);
+        let expected = CarriedPowers {
+            star: 2,
+            shield_t: 4.7,
+            freeze_t: 5.0,
+            shovel_t: 9.0,
+            destroy_t: 4.0,
+            split_t: 7.0,
+            speed_t: 3.0,
+            double_t: 2.0,
+        };
+        assert_eq!(g.carried, expected);
+
+        for _ in 0..60 {
+            g.update(1.0 / 60.0, &FrameInput::default());
+        }
+        g.update(
+            1.0 / 60.0,
+            &FrameInput {
+                confirm: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(g.stage, 1);
+        assert_eq!(g.screen, Screen::StageIntro);
+        let w = g.world.as_ref().unwrap();
+        assert_eq!(w.player.star, 2);
+        assert!((w.player.shield_t - 4.7).abs() < 1e-5);
+        assert!((w.freeze_t - 5.0).abs() < 1e-5);
+        assert!((w.shovel_t - 9.0).abs() < 1e-5);
+        assert!((w.destroy_t - 4.0).abs() < 1e-5);
+        assert!((w.split_t - 7.0).abs() < 1e-5);
+        assert!((w.speed_t - 3.0).abs() < 1e-5);
+        assert!((w.double_t - 2.0).abs() < 1e-5);
+        assert_eq!(
+            w.grid.get(12, 23),
+            crate::grid::Cell::Steel,
+            "carried Shovel turns the new stage's ring to steel"
+        );
+
+        // The carried timers keep running once play starts.
+        g.debug_skip_intro();
+        g.update(1.0 / 60.0, &FrameInput::default());
+        let w = g.world.as_ref().unwrap();
+        assert!(w.destroy_t < 4.0 && w.split_t < 7.0 && w.speed_t < 3.0 && w.double_t < 2.0);
+
+        // A fresh game clears carried powers again.
+        g.start_new_game();
+        assert_eq!(g.carried, CarriedPowers::default());
+        let w = g.world.as_ref().unwrap();
+        assert_eq!(w.player.star, 0);
+        assert_eq!(w.player.shield_t, crate::tank::SPAWN_SHIELD);
+        assert_eq!((w.freeze_t, w.shovel_t, w.destroy_t), (0.0, 0.0, 0.0));
+        assert_eq!((w.split_t, w.speed_t, w.double_t), (0.0, 0.0, 0.0));
+        assert_eq!(w.grid.get(12, 23), crate::grid::Cell::Brick);
     }
 
     #[test]
