@@ -309,8 +309,9 @@ impl World {
             && self.spawner.done()
             && self.enemies.is_empty()
             && self.player.respawn_t.is_none()
+            && self.powerup.is_none()
         {
-            // All enemies destroyed.
+            // All enemies destroyed and no bonus left to collect.
             self.outcome = Some(Outcome::StageCleared);
             self.outcome_t = 0.0;
             self.events.push(Sfx::StageClear);
@@ -1210,6 +1211,42 @@ mod tests {
         w.spawner.next = ENEMIES_PER_STAGE;
         w.spawner.pending = None; // spawner exhausted, no enemies left
         w.step(1.0 / 60.0, &PlayerInput::default());
+        assert_eq!(w.outcome, Some(Outcome::StageCleared));
+    }
+
+    #[test]
+    fn stage_clear_waits_for_remaining_powerup_to_be_collected() {
+        let mut w = open_world();
+        w.spawner.next = ENEMIES_PER_STAGE;
+        w.spawner.pending = None;
+        w.powerup = Some(PowerUp {
+            kind: PowerUpKind::Clock,
+            x: 32.0,
+            y: 176.0,
+            t: 0.0,
+        });
+        w.player.tank.x = 32.0;
+        w.player.tank.y = 192.0;
+        w.player.tank.dir = Dir::Up;
+
+        // All enemies are down, but the drop is still on the field.
+        w.step(1.0 / 60.0, &PlayerInput::default());
+        assert_eq!(w.outcome, None, "must not clear while a power-up remains");
+        assert!(w.powerup.is_some());
+
+        for _ in 0..60 {
+            w.step(
+                1.0 / 60.0,
+                &PlayerInput {
+                    dir: Some(Dir::Up),
+                    fire: false,
+                },
+            );
+            if w.powerup.is_none() {
+                break;
+            }
+        }
+        assert!(w.powerup.is_none(), "power-up should be collected");
         assert_eq!(w.outcome, Some(Outcome::StageCleared));
     }
 

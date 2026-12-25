@@ -82,7 +82,8 @@ To build just for the current machine: `cargo build --release`, then run
 
 ## How to play
 
-- **Goal:** destroy all 20 enemies in a stage. You lose immediately if the eagle at the bottom
+- **Goal:** destroy all 20 enemies in a stage; if a power-up is still on the field when the last
+  enemy falls, collect it to finish the stage. You lose immediately if the eagle at the bottom
   centre is hit (by enemy *or* your own shell!) or when your last tank is destroyed.
 - **Pause menu:** pressing `P` or `Esc` during play opens the pause menu with **Resume**,
   **End Game** (abandon the run and return to the title screen) and **Quit Game** (close the
