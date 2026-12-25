@@ -19,11 +19,13 @@ tanks per stage across 35 original stages — solo, with a keyboard, in crisp pi
   (26×26 destructible 8 px sub-cells, so brick walls crumble piece by piece).
 - **Four enemy classes** — Basic, Fast, Power and Armor (4 hits, changes colour as it wears down),
   with spawn-flash warnings and flashing bonus carriers.
-- **Six power-ups** from flashing carriers: Star (up to 5★: faster shells at 1★ → twin shells at 2★
-  → steel-breaking shells at 3★ → triple shells at 4★ → ultra-fast shells at 5★; each star level
-  also absorbs one enemy hit), Grenade (clears the field), Helmet (shield), Shovel (turns the
-  base wall to steel), **Life Up** (tank icon: +1 tank for the stage, with a `+1 LIFE` popup and
-  HUD counter flash) and Clock (freezes enemies).
+- **Eleven power-ups** from flashing carriers: Star (up to 5★: faster shells at 1★ → twin shells at
+  2★ → steel-breaking shells at 3★ → triple shells at 4★ → ultra-fast shells at 5★; each star
+  level also absorbs one enemy hit), Grenade (clears the field), Helmet (shield), Shovel (turns
+  the base wall to steel), **Life Up** (tank icon: +1 tank for the stage, with a `+1 LIFE` popup
+  and HUD counter flash), Clock (freezes enemies), **Destroy** (10 s steel-breaking shells),
+  **Split** (10 s shells split left/right or up/down on wall impact), **Speed** (+50% tank speed
+  for 10 s), **Repair** (restores the eagle's brick wall) and **Double** (10 s double shell damage).
 - **Full game flow** — title, stage intro with enemy roster preview, play, pause, stage-clear
   tally, game over and a victory screen, plus a persistent high score.
 - **Pixel-perfect FHD** — everything renders on a 480×270 virtual canvas that integer-scales to
@@ -91,11 +93,12 @@ To build just for the current machine: `cargo build --release`, then run
 - You start each stage with **3 tanks** — remaining lives reset to 3 whenever you clear a stage
   (the HUD lives counter shows the current stage's tanks), while your star level is kept and
   carries over to the next stage. You also get one extra tank once at 20,000 points, plus one
-  for each Life Up power-up collected that stage. Dying resets your star level; respawning
-  grants a short shield.
-- **Terrain:** bricks break in 8 px pieces; steel only yields to a 3★+ player shell; tanks
-  cannot cross water but shells fly over it; trees hide anything beneath them; **brush** also
-  hides tanks and shells pass over it, but 3★+ shells cut it away; ice makes tanks slide.
+  for each Life Up power-up collected that stage. Dying resets your star level and temporary
+  buffs; respawning grants a short shield.
+- **Terrain:** bricks break in 8 px pieces; steel only yields to a 3★+ player shell (or Destroy
+  shells); tanks cannot cross water but shells fly over it; trees hide anything beneath them;
+  **brush** also hides tanks and shells pass over it, but 3★+ shells cut it away; ice makes tanks
+  slide.
 - **Enemies:** Basic (100 pts), Fast (200), Power (300, rapid heavy shells) and Armor (400, four
   hits). The 4th, 11th and 18th enemy of each stage flash red/white and drop a power-up when
   destroyed. At most 4 enemies are active at once; they enter from three spawn points on the top
@@ -108,9 +111,13 @@ To build just for the current machine: `cargo build --release`, then run
 - **Power-ups:** Star (fire-power upgrade, max **5★**; also absorbs hits as above — the HUD STAR
   row shows six boxes for levels 0-5), Grenade (destroys every active enemy), Helmet (10 s
   shield), Shovel (base wall becomes steel for 15 s, flashing before it reverts), **Life Up**
-  (tank icon: +1 tank — a `+1 LIFE` popup appears and the LIVES counter flashes) and Clock
-  (freezes enemies for 8 s). New drops replace any power-up already on the field. Pick them up
-  by driving over them.
+  (tank icon: +1 tank — a `+1 LIFE` popup appears and the LIVES counter flashes), Clock
+  (freezes enemies for 8 s), **Destroy** (10 s steel-breaking shells, independent of star
+  level), **Split** (10 s: shells that hit a wall split into two perpendicular shells), **Speed**
+  (+50% movement speed for 10 s), **Repair** (instantly restores the eagle's ring wall to full
+  brick, or steel while a Shovel is active) and **Double** (10 s: shells deal double damage, so
+  armored tanks fall in two hits). Timed effects show as compact bars in the HUD panel. New
+  drops replace any power-up already on the field. Pick them up by driving over them.
 - **Star levels:** 0★ = 1 shell @ 200 px/s · 1★ = 1 shell @ 290 px/s · 2★ = 2 shells @ 290 px/s ·
   3★ = 2 shells @ 290 px/s that also break steel · 4★ = **3 shells** @ 290 px/s, steel-breaking ·
   5★ = 3 shells @ **380 px/s**, steel-breaking. Each enemy hit knocks the level down by one

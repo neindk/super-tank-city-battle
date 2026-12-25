@@ -15,7 +15,8 @@ use crate::sprites::{Sprite, Sprites};
 use crate::stage::BONUS_INDICES;
 use crate::tank::{TankKind, MAX_STAR};
 use crate::world::{
-    Effect, EffectKind, Outcome, World, CLOCK_TIME, HELMET_TIME, SHOVEL_TIME, SHOVEL_WARN_TIME,
+    Effect, EffectKind, Outcome, World, CLOCK_TIME, DESTROY_TIME, DOUBLE_TIME, HELMET_TIME,
+    SHOVEL_TIME, SHOVEL_WARN_TIME, SPEED_TIME, SPLIT_TIME,
 };
 use crate::{CELL, ENEMIES_PER_STAGE, FIELD_H, FIELD_W, STAGE_COUNT, VIRTUAL_H, VIRTUAL_W};
 
@@ -787,6 +788,56 @@ fn powerup_palette(kind: PowerUpKind) -> Pal {
             C_WHITE,
             C_WHITE,
         ],
+        PowerUpKind::Destroy => [
+            C_BLACK,
+            rgb(176, 56, 20),
+            rgb(248, 128, 40),
+            rgb(255, 208, 80),
+            rgb(255, 248, 224),
+            C_WHITE,
+            C_WHITE,
+            C_WHITE,
+        ],
+        PowerUpKind::Split => [
+            C_BLACK,
+            rgb(120, 60, 16),
+            rgb(248, 136, 48),
+            rgb(255, 208, 72),
+            rgb(255, 248, 224),
+            C_WHITE,
+            C_WHITE,
+            C_WHITE,
+        ],
+        PowerUpKind::Speed => [
+            C_BLACK,
+            rgb(28, 84, 116),
+            rgb(72, 176, 216),
+            rgb(176, 236, 252),
+            rgb(255, 240, 140),
+            C_WHITE,
+            C_WHITE,
+            C_WHITE,
+        ],
+        PowerUpKind::Repair => [
+            C_BLACK,
+            rgb(88, 34, 14),
+            rgb(190, 82, 34),
+            rgb(246, 156, 90),
+            rgb(104, 208, 112),
+            rgb(210, 255, 210),
+            C_WHITE,
+            C_WHITE,
+        ],
+        PowerUpKind::Double => [
+            C_BLACK,
+            rgb(120, 48, 20),
+            rgb(240, 120, 48),
+            rgb(255, 208, 72),
+            rgb(255, 250, 220),
+            C_WHITE,
+            C_WHITE,
+            C_WHITE,
+        ],
     }
 }
 
@@ -1275,10 +1326,11 @@ fn draw_header() {
     rect(333.0, 12.0, 3.0, 1.0, rgb(64, 80, 136));
 }
 
-fn effect_bar(px: f32, y: f32, label: &str, frac: f32, color: Color) {
-    draw_text(px + 10.0, y, label, 1.0, C_TEXT_LABEL);
-    let bx = px + 56.0;
-    let bw = 132.0;
+/// Compact effect chip for the two-column HUD timer grid (fits up to 8).
+fn effect_bar(x: f32, y: f32, label: &str, frac: f32, color: Color) {
+    draw_text(x, y, label, 1.0, C_TEXT_LABEL);
+    let bx = x + 45.0;
+    let bw = 42.0;
     rect(bx, y, bw, 7.0, rgb(26, 32, 58));
     let fill = (bw * frac.clamp(0.0, 1.0)).round();
     if fill > 0.0 {
@@ -1386,24 +1438,43 @@ fn draw_hud(game: &Game, w: Option<&World>, sprites: &Sprites) {
         }
     }
 
-    // Active temporary effects.
+    // Active temporary effects: compact two-column timer grid.
     if let Some(w) = w {
-        let mut y = py + 170.0;
+        let mut active: Vec<(&str, f32, Color)> = Vec::new();
         if w.freeze_t > 0.0 {
-            effect_bar(px, y, "FREEZE", w.freeze_t / CLOCK_TIME, rgb(120, 208, 255));
-            y += 11.0;
+            active.push(("FREEZE", w.freeze_t / CLOCK_TIME, rgb(120, 208, 255)));
         }
         if w.shovel_t > 0.0 {
-            effect_bar(px, y, "SHOVEL", w.shovel_t / SHOVEL_TIME, C_YELLOW);
-            y += 11.0;
+            active.push(("SHOVEL", w.shovel_t / SHOVEL_TIME, C_YELLOW));
         }
         if w.player.shield_t > 0.0 && w.player.active() {
-            effect_bar(
-                px,
-                y,
+            active.push((
                 "SHIELD",
                 (w.player.shield_t / HELMET_TIME).min(1.0),
                 rgb(120, 232, 160),
+            ));
+        }
+        if w.destroy_t > 0.0 {
+            active.push(("DESTROY", w.destroy_t / DESTROY_TIME, C_ORANGE));
+        }
+        if w.split_t > 0.0 {
+            active.push(("SPLIT", w.split_t / SPLIT_TIME, C_YELLOW));
+        }
+        if w.speed_t > 0.0 {
+            active.push(("SPEED", w.speed_t / SPEED_TIME, C_CYAN));
+        }
+        if w.double_t > 0.0 {
+            active.push(("DOUBLE", w.double_t / DOUBLE_TIME, rgb(232, 120, 248)));
+        }
+        for (i, &(label, frac, color)) in active.iter().take(8).enumerate() {
+            let col = (i % 2) as f32;
+            let row = (i / 2) as f32;
+            effect_bar(
+                px + 8.0 + col * 97.0,
+                py + 169.0 + row * 10.0,
+                label,
+                frac,
+                color,
             );
         }
     }
@@ -1809,8 +1880,8 @@ pub fn draw_sprite_sheet(sprites: &Sprites, time: f32) {
         draw_sprite(ex, 326.0 + i as f32 * 36.0, 46.0, &PAL_EXPLOSION, 2.0);
     }
     for (i, kind) in PowerUpKind::ALL.iter().enumerate() {
-        let x = 326.0 + (i % 3) as f32 * 40.0;
-        let y = 88.0 + (i / 3) as f32 * 40.0;
+        let x = 326.0 + (i % 4) as f32 * 32.0;
+        let y = 84.0 + (i / 4) as f32 * 32.0;
         draw_sprite(
             &sprites.powerups[*kind as usize],
             x,
@@ -1819,7 +1890,7 @@ pub fn draw_sprite_sheet(sprites: &Sprites, time: f32) {
             2.0,
         );
     }
-    draw_sprite(&sprites.spark, 452.0, 96.0, &PAL_SPARK, 2.0);
+    draw_sprite(&sprites.spark, 424.0, 150.0, &PAL_SPARK, 2.0);
     let kinds = [
         TankKind::Basic,
         TankKind::Fast,
@@ -1830,12 +1901,12 @@ pub fn draw_sprite_sheet(sprites: &Sprites, time: f32) {
         draw_sprite(
             &sprites.mini_tank,
             326.0 + i as f32 * 26.0,
-            176.0,
+            214.0,
             &tank_palette(kind, kind.max_hp(), 0),
             2.0,
         );
     }
-    draw_sprite(&sprites.mini_tank, 440.0, 176.0, &PAL_DEAD_ICON, 2.0);
+    draw_sprite(&sprites.mini_tank, 440.0, 214.0, &PAL_DEAD_ICON, 2.0);
 }
 
 #[cfg(test)]

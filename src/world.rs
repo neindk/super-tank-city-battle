@@ -11,7 +11,7 @@ use crate::stage::BONUS_INDICES;
 use crate::stages;
 use crate::tank::{
     advance_tank, rects_overlap, turn_tank, Player, Tank, TankKind, MAX_STAR, PLAYER_FIRE_CD,
-    RESPAWN_DELAY, SPAWN_SHIELD,
+    PLAYER_SPEED, RESPAWN_DELAY, SPAWN_SHIELD,
 };
 use crate::{
     CELL, ENEMIES_PER_STAGE, EXTRA_LIFE_SCORE, FIELD_H, FIELD_W, MAX_ACTIVE_ENEMIES, TANK_SIZE,
@@ -24,6 +24,13 @@ pub const HELMET_TIME: f32 = 10.0;
 pub const POWER_HIT_SHIELD: f32 = 1.2;
 pub const SHOVEL_TIME: f32 = 15.0;
 pub const CLOCK_TIME: f32 = 8.0;
+/// Timed 10 s buffs from the newer power-ups.
+pub const DESTROY_TIME: f32 = 10.0;
+pub const SPLIT_TIME: f32 = 10.0;
+pub const SPEED_TIME: f32 = 10.0;
+pub const DOUBLE_TIME: f32 = 10.0;
+/// Movement multiplier while the Speed buff is active.
+pub const SPEED_BOOST: f32 = 1.5;
 /// How long the shovel steel walls keep flickering before reverting.
 pub const SHOVEL_WARN_TIME: f32 = 3.0;
 /// How long the HUD lives counter flashes after gaining a tank.
@@ -192,6 +199,12 @@ pub struct World {
     pub effects: Vec<Effect>,
     pub freeze_t: f32,
     pub shovel_t: f32,
+    /// Timed buffs: steel-breaking shells, wall-splitting shells, speed boost,
+    /// and double damage.
+    pub destroy_t: f32,
+    pub split_t: f32,
+    pub speed_t: f32,
+    pub double_t: f32,
     pub score: u32,
     pub lives: u32,
     pub extra_life_given: bool,
@@ -238,6 +251,10 @@ impl World {
             effects: Vec::new(),
             freeze_t: 0.0,
             shovel_t: 0.0,
+            destroy_t: 0.0,
+            split_t: 0.0,
+            speed_t: 0.0,
+            double_t: 0.0,
             score,
             lives,
             extra_life_given,
@@ -284,6 +301,10 @@ impl World {
                 self.set_ring_avoiding_tanks(Cell::Brick);
             }
         }
+        self.destroy_t = (self.destroy_t - dt).max(0.0);
+        self.split_t = (self.split_t - dt).max(0.0);
+        self.speed_t = (self.speed_t - dt).max(0.0);
+        self.double_t = (self.double_t - dt).max(0.0);
         if let Some(p) = &mut self.powerup {
             p.t += dt;
         }
@@ -365,6 +386,8 @@ impl World {
         if self.player.fire_hold_t > 0.0 {
             self.player.fire_hold_t -= dt;
         }
+        // Speed power-up: boost movement while its timer is running.
+        self.player.tank.speed = PLAYER_SPEED * if self.speed_t > 0.0 { SPEED_BOOST } else { 1.0 };
 
         let others: Vec<(f32, f32)> = self
             .enemies
@@ -407,11 +430,17 @@ impl World {
         }
         let dir = self.player.tank.dir;
         let speed = self.player.bullet_speed();
-        let power = self.player.bullet_power();
+        let mut power = self.player.bullet_power();
+        if self.destroy_t > 0.0 {
+            // Destroy power-up: shells break steel like a 3+ star tank.
+            power = power.max(3);
+        }
         let bx = self.player.tank.cx() + dir.dx() * 8.0;
         let by = self.player.tank.cy() + dir.dy() * 8.0;
-        self.bullets
-            .push(Bullet::new(bx, by, dir, speed, id, true, power));
+        let mut bullet = Bullet::new(bx, by, dir, speed, id, true, power);
+        bullet.split = self.split_t > 0.0;
+        bullet.double = self.double_t > 0.0;
+        self.bullets.push(bullet);
         self.events.push(Sfx::Shoot);
         true
     }
@@ -459,6 +488,33 @@ impl World {
             PowerUpKind::LifeUp => self.gain_life(),
             PowerUpKind::Clock => {
                 self.freeze_t = CLOCK_TIME;
+                self.events.push(Sfx::PowerPickup);
+            }
+            PowerUpKind::Destroy => {
+                self.destroy_t = DESTROY_TIME;
+                self.events.push(Sfx::PowerPickup);
+            }
+            PowerUpKind::Split => {
+                self.split_t = SPLIT_TIME;
+                self.events.push(Sfx::PowerPickup);
+            }
+            PowerUpKind::Speed => {
+                self.speed_t = SPEED_TIME;
+                self.events.push(Sfx::PowerPickup);
+            }
+            PowerUpKind::Repair => {
+                // Restore any broken ring cells; while a Shovel is active the
+                // ring is steel, otherwise it is repaired to brick.
+                let wall = if self.shovel_t > 0.0 {
+                    Cell::Steel
+                } else {
+                    Cell::Brick
+                };
+                self.set_ring_avoiding_tanks(wall);
+                self.events.push(Sfx::PowerPickup);
+            }
+            PowerUpKind::Double => {
+                self.double_t = DOUBLE_TIME;
                 self.events.push(Sfx::PowerPickup);
             }
         }
@@ -532,15 +588,17 @@ impl World {
         }
     }
 
-    /// A player shell hit enemy `idx`.
-    pub(crate) fn hit_enemy(&mut self, idx: usize) {
+    /// A player shell hit enemy `idx`. `double_damage` shells (Double buff) deal
+    /// two hit points per hit.
+    pub(crate) fn hit_enemy(&mut self, idx: usize, double_damage: bool) {
         if idx >= self.enemies.len() {
             return;
         }
+        let dmg: u8 = if double_damage { 2 } else { 1 };
         let e = &self.enemies[idx];
-        if e.tank.hp > 1 {
+        if e.tank.hp > dmg {
             let (cx, cy) = (e.tank.cx(), e.tank.cy());
-            self.enemies[idx].tank.hp -= 1;
+            self.enemies[idx].tank.hp -= dmg;
             self.effects.push(Effect::spark(cx, cy));
             self.events.push(Sfx::ArmorHit);
         } else {
@@ -585,6 +643,11 @@ impl World {
         self.effects.push(Effect::explosion(cx, cy));
         self.events.push(Sfx::PlayerBoom);
         self.player.reset_on_death();
+        // Temporary fire-power/movement buffs end with the tank, like stars do.
+        self.destroy_t = 0.0;
+        self.split_t = 0.0;
+        self.speed_t = 0.0;
+        self.double_t = 0.0;
         self.lives = self.lives.saturating_sub(1);
         if self.lives == 0 {
             self.outcome = Some(Outcome::OutOfLives);
@@ -1402,6 +1465,168 @@ mod tests {
     }
 
     #[test]
+    fn destroy_powerup_breaks_steel_for_ten_seconds_without_stars() {
+        let mut w = open_world();
+        assert_eq!(w.player.star, 0);
+        w.apply_powerup(PowerUpKind::Destroy);
+        assert!((w.destroy_t - DESTROY_TIME).abs() < 1e-4);
+        w.grid.set(8, 22, Cell::Steel);
+        w.grid.set(9, 22, Cell::Steel);
+        assert!(w.player_fire());
+        assert!(w.bullets[0].power >= 3, "destroy shells break steel");
+        assert_eq!(w.player.star, 0, "star level itself is unchanged");
+        for _ in 0..60 {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+            if w.bullets.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(w.grid.get(8, 22), Cell::Empty);
+        assert_eq!(w.grid.get(9, 22), Cell::Empty);
+
+        for _ in 0..(DESTROY_TIME * 60.0 + 10.0) as usize {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+        }
+        assert_eq!(w.destroy_t, 0.0);
+        w.grid.set(8, 22, Cell::Steel);
+        w.grid.set(9, 22, Cell::Steel);
+        w.bullets.clear();
+        assert!(w.player_fire());
+        assert!(w.bullets[0].power < 3, "expired destroy buff is gone");
+    }
+
+    #[test]
+    fn split_powerup_forks_a_shell_into_perpendicular_shells_on_wall_impact() {
+        let mut w = open_world();
+        w.apply_powerup(PowerUpKind::Split);
+        assert!((w.split_t - SPLIT_TIME).abs() < 1e-4);
+        w.grid.set(8, 22, Cell::Brick);
+        w.grid.set(9, 22, Cell::Brick);
+        assert!(w.player_fire());
+        assert!(w.bullets[0].split);
+        let mut forked = false;
+        for _ in 0..20 {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+            if w.bullets.len() == 2 && w.bullets.iter().all(|b| !b.split) {
+                assert!(w.bullets.iter().all(|b| b.from_player));
+                let dirs: Vec<Dir> = w.bullets.iter().map(|b| b.dir).collect();
+                assert!(dirs.contains(&Dir::Left) && dirs.contains(&Dir::Right));
+                forked = true;
+                break;
+            }
+        }
+        assert!(forked, "split shell should fork into left+right children");
+
+        // Without Split active, hitting the same wall forks nothing.
+        let mut plain = open_world();
+        plain.grid.set(8, 22, Cell::Brick);
+        plain.grid.set(9, 22, Cell::Brick);
+        assert!(plain.player_fire());
+        for _ in 0..20 {
+            plain.step(1.0 / 60.0, &PlayerInput::default());
+        }
+        assert!(plain.bullets.is_empty());
+    }
+
+    #[test]
+    fn speed_powerup_boosts_tank_movement_by_half_then_expires() {
+        fn distance(boosted: bool) -> f32 {
+            let mut w = open_world();
+            if boosted {
+                w.apply_powerup(PowerUpKind::Speed);
+            }
+            let y0 = w.player.tank.y;
+            for _ in 0..30 {
+                w.step(
+                    1.0 / 60.0,
+                    &PlayerInput {
+                        dir: Some(Dir::Up),
+                        fire: false,
+                    },
+                );
+            }
+            y0 - w.player.tank.y
+        }
+        let normal = distance(false);
+        let fast = distance(true);
+        assert!(normal > 10.0);
+        assert!(
+            (fast / normal - SPEED_BOOST).abs() < 0.05,
+            "fast {fast} vs normal {normal}"
+        );
+
+        let mut w = open_world();
+        w.apply_powerup(PowerUpKind::Speed);
+        assert!((w.speed_t - SPEED_TIME).abs() < 1e-4);
+        w.step(1.0 / 60.0, &PlayerInput::default());
+        assert!((w.player.tank.speed - PLAYER_SPEED * SPEED_BOOST).abs() < 1e-4);
+        for _ in 0..(SPEED_TIME * 60.0 + 5.0) as usize {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+        }
+        assert_eq!(w.speed_t, 0.0);
+        assert!((w.player.tank.speed - PLAYER_SPEED).abs() < 1e-4);
+    }
+
+    #[test]
+    fn repair_powerup_restores_broken_eagle_ring_to_brick() {
+        let mut w = open_world();
+        for &(cx, cy) in &crate::grid::BASE_RING {
+            w.grid.set(cx, cy, Cell::Empty);
+        }
+        w.apply_powerup(PowerUpKind::Repair);
+        for &(cx, cy) in &crate::grid::BASE_RING {
+            assert_eq!(w.grid.get(cx, cy), Cell::Brick, "ring ({cx},{cy}) repaired");
+        }
+        assert_eq!(w.shovel_t, 0.0, "repair does not start a shovel timer");
+
+        // A tank standing in a broken wall gap is not walled in.
+        w.grid.set(11, 24, Cell::Empty);
+        w.grid.set(11, 25, Cell::Empty);
+        w.force_spawn_enemy(TankKind::Basic, 80.0, 192.0, false);
+        w.apply_powerup(PowerUpKind::Repair);
+        assert_eq!(w.grid.get(11, 24), Cell::Empty);
+        assert_eq!(w.grid.get(11, 25), Cell::Empty);
+        assert_eq!(w.grid.get(12, 23), Cell::Brick);
+
+        // While a Shovel is active the ring is steel, so repair restores steel.
+        w.enemies.clear();
+        w.apply_powerup(PowerUpKind::Shovel);
+        w.grid.set(12, 23, Cell::Empty);
+        w.apply_powerup(PowerUpKind::Repair);
+        assert_eq!(w.grid.get(12, 23), Cell::Steel);
+    }
+
+    #[test]
+    fn double_powerup_makes_shells_deal_two_damage() {
+        let mut w = open_world();
+        w.freeze_t = 1.0e9;
+        w.force_spawn_enemy(TankKind::Armor, 64.0, 120.0, false);
+        assert_eq!(w.enemies[0].tank.hp, 4);
+        w.apply_powerup(PowerUpKind::Double);
+        assert!((w.double_t - DOUBLE_TIME).abs() < 1e-4);
+        assert!(w.player_fire());
+        assert!(w.bullets[0].double);
+        for _ in 0..60 {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+            if w.bullets.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(
+            w.enemies[0].tank.hp, 2,
+            "double shell removes two hit points"
+        );
+        assert!(w.player_fire());
+        for _ in 0..60 {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+            if w.bullets.is_empty() {
+                break;
+            }
+        }
+        assert!(w.enemies.is_empty(), "second double hit destroys the armor");
+    }
+
+    #[test]
     fn brush_is_passable_and_only_cut_by_three_star_plus_shells() {
         let mut w = open_world();
         w.grid.set(8, 22, Cell::Brush);
@@ -1446,5 +1671,25 @@ mod tests {
         }
         assert_eq!(w.grid.get(8, 22), Cell::Empty);
         assert_eq!(w.grid.get(9, 22), Cell::Empty);
+    }
+
+    #[test]
+    fn death_clears_temporary_buffs() {
+        let mut w = open_world();
+        for kind in [
+            PowerUpKind::Destroy,
+            PowerUpKind::Split,
+            PowerUpKind::Speed,
+            PowerUpKind::Double,
+        ] {
+            w.apply_powerup(kind);
+        }
+        assert!(w.destroy_t > 0.0 && w.split_t > 0.0 && w.speed_t > 0.0 && w.double_t > 0.0);
+        w.player.shield_t = 0.0;
+        w.kill_player();
+        assert_eq!(
+            (w.destroy_t, w.split_t, w.speed_t, w.double_t),
+            (0.0, 0.0, 0.0, 0.0)
+        );
     }
 }

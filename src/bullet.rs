@@ -18,9 +18,14 @@ pub struct Bullet {
     pub speed: f32,
     pub owner_id: u32,
     pub from_player: bool,
-    /// Player star level at fire time; `3` breaks steel.
+    /// Player star level at fire time (or at least 3 while Destroy is active);
+    /// `3` breaks steel and cuts brush.
     pub power: u8,
-    // (bullets are removed when dead; this flag is kept for clarity in the loop)
+    /// Set on player shells fired while the Split buff is active: they split
+    /// into two perpendicular shells when they hit a wall.
+    pub split: bool,
+    /// Set on player shells fired while the Double buff is active.
+    pub double: bool,
 }
 
 impl Bullet {
@@ -41,8 +46,19 @@ impl Bullet {
             owner_id,
             from_player,
             power,
+            split: false,
+            double: false,
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum TerrainHit {
+    None,
+    /// Brick/steel wall was hit (and possibly damaged) — the shell is consumed.
+    Wall,
+    /// The base was hit.
+    Base,
 }
 
 /// 3+ star player shells cut away brush cells they pass over without being
@@ -73,8 +89,8 @@ fn clear_brush(w: &mut World, b: &Bullet) {
     }
 }
 
-/// Resolve a shell hitting the terrain. Returns true if the shell is consumed.
-fn terrain_hit(w: &mut World, b: &Bullet) -> bool {
+/// Resolve a shell hitting the terrain.
+fn terrain_hit(w: &mut World, b: &Bullet) -> TerrainHit {
     // Cells covered along the perpendicular axis (bullet is 8 px wide).
     let (a0, a1) = if b.dir.is_horizontal() {
         let r0 = (((b.y - BULLET_HALF + 0.01) / CELL).floor() as i32).clamp(0, GRID_N as i32 - 1);
@@ -94,7 +110,7 @@ fn terrain_hit(w: &mut World, b: &Bullet) -> bool {
         Dir::Up => ((b.y - BULLET_HALF + 0.01) / CELL).floor() as i32,
     };
     if lead < 0 || lead >= GRID_N as i32 {
-        return false;
+        return TerrainHit::None;
     }
     let lead = lead as usize;
 
@@ -115,12 +131,12 @@ fn terrain_hit(w: &mut World, b: &Bullet) -> bool {
         }
     }
     if bricks.is_empty() && steels.is_empty() && !hit_base {
-        return false;
+        return TerrainHit::None;
     }
 
     if hit_base {
         w.destroy_base();
-        return true;
+        return TerrainHit::Base;
     }
     let mut broke_something = false;
     for (cx, cy) in bricks {
@@ -141,7 +157,7 @@ fn terrain_hit(w: &mut World, b: &Bullet) -> bool {
     } else if broke_something {
         w.events.push(Sfx::BrickHit);
     }
-    true
+    TerrainHit::Wall
 }
 
 /// Move all shells in sub-steps no larger than 3 px and resolve collisions,
@@ -149,6 +165,7 @@ fn terrain_hit(w: &mut World, b: &Bullet) -> bool {
 pub fn update_bullets(w: &mut World, dt: f32) {
     let n = w.bullets.len();
     let mut dead = vec![false; n];
+    let mut spawned: Vec<Bullet> = Vec::new();
 
     for bi in 0..n {
         if dead[bi] {
@@ -171,9 +188,34 @@ pub fn update_bullets(w: &mut World, dt: f32) {
                 break;
             }
             clear_brush(w, &b);
-            if terrain_hit(w, &b) {
-                dead[bi] = true;
-                break;
+            match terrain_hit(w, &b) {
+                TerrainHit::None => {}
+                TerrainHit::Base => {
+                    dead[bi] = true;
+                    break;
+                }
+                TerrainHit::Wall => {
+                    dead[bi] = true;
+                    // Split Fire: a player shell that hits a wall forks into two
+                    // shells travelling perpendicular to its old direction.
+                    if b.from_player && b.split {
+                        let perp = if b.dir.is_horizontal() {
+                            [Dir::Up, Dir::Down]
+                        } else {
+                            [Dir::Left, Dir::Right]
+                        };
+                        let ox = b.x - b.dir.dx() * (BULLET_HALF + 1.0);
+                        let oy = b.y - b.dir.dy() * (BULLET_HALF + 1.0);
+                        w.effects.push(Effect::spark(b.x, b.y));
+                        for dir in perp {
+                            let mut child =
+                                Bullet::new(ox, oy, dir, b.speed, b.owner_id, true, b.power);
+                            child.double = b.double;
+                            spawned.push(child);
+                        }
+                    }
+                    break;
+                }
             }
             let (bx, by) = (b.x - BULLET_HALF, b.y - BULLET_HALF);
             if b.from_player {
@@ -188,7 +230,7 @@ pub fn update_bullets(w: &mut World, dt: f32) {
                 }
                 if let Some(ei) = hit_idx {
                     dead[bi] = true;
-                    w.hit_enemy(ei);
+                    w.hit_enemy(ei, b.double);
                     break;
                 }
             } else if w.player.active() {
@@ -226,11 +268,13 @@ pub fn update_bullets(w: &mut World, dt: f32) {
         }
     }
 
-    // Compact: keep live shells in order.
+    // Compact: keep live shells in order, then add any Split Fire children
+    // spawned this tick (they start moving next tick).
     let mut idx = 0;
     w.bullets.retain(|_| {
         let keep = !dead[idx];
         idx += 1;
         keep
     });
+    w.bullets.extend(spawned);
 }
