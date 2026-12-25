@@ -1400,4 +1400,51 @@ mod tests {
             "player shells can destroy the base too"
         );
     }
+
+    #[test]
+    fn brush_is_passable_and_only_cut_by_three_star_plus_shells() {
+        let mut w = open_world();
+        w.grid.set(8, 22, Cell::Brush);
+        w.grid.set(9, 22, Cell::Brush);
+        let y0 = w.player.tank.y;
+        for _ in 0..20 {
+            w.step(
+                1.0 / 60.0,
+                &PlayerInput {
+                    dir: Some(Dir::Up),
+                    fire: false,
+                },
+            );
+        }
+        assert!(w.player.tank.y < y0 - 5.0, "tanks drive through brush");
+
+        // A 0-star shell passes over brush without cutting it.
+        let mut w = open_world();
+        w.grid.set(8, 22, Cell::Brush);
+        w.grid.set(9, 22, Cell::Brush);
+        assert!(w.player_fire());
+        for _ in 0..80 {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+            if w.bullets.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(w.grid.get(8, 22), Cell::Brush);
+        assert_eq!(w.grid.get(9, 22), Cell::Brush);
+
+        // 3+ star shells cut brush away while continuing on.
+        let mut w = open_world();
+        w.player.star = 3;
+        w.grid.set(8, 22, Cell::Brush);
+        w.grid.set(9, 22, Cell::Brush);
+        assert!(w.player_fire());
+        for _ in 0..80 {
+            w.step(1.0 / 60.0, &PlayerInput::default());
+            if w.bullets.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(w.grid.get(8, 22), Cell::Empty);
+        assert_eq!(w.grid.get(9, 22), Cell::Empty);
+    }
 }

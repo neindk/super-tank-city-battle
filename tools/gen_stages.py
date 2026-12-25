@@ -2,7 +2,7 @@
 """Generate the 35 original campaign stages for Super Tank City Battle.
 
 Each map is a 26x26 grid of 8x8 px sub-cells ('.' empty, 'B' brick, 'S' steel,
-'W' water, 'T' trees, 'I' ice). The base eagle and its brick ring occupy the
+'W' water, 'T' trees, 'I' ice, 'G' brush). The base eagle and its brick ring occupy the
 reserved bottom-centre area (cols 11..14, rows 23..25) and are inserted by the
 game loader, so that area is always cleared here.
 
@@ -18,7 +18,7 @@ import os
 import random
 
 N = 26
-EMPTY, BRICK, STEEL, WATER, TREES, ICE = ".", "B", "S", "W", "T", "I"
+EMPTY, BRICK, STEEL, WATER, TREES, ICE, BRUSH = ".", "B", "S", "W", "T", "I", "G"
 
 # Reserved base geometry (must match src/grid.rs)
 BASE_RING = [(11, 23), (12, 23), (13, 23), (14, 23), (11, 24), (14, 24), (11, 25), (14, 25)]
@@ -458,6 +458,35 @@ def forest_blob(m, rnd, count):
                         m.g[y][N - 1 - x] = TREES
 
 
+def brush_blob(m, rnd, count):
+    """Scatter brush patches on empty cells only (mirrored, never overwriting
+    existing terrain or reserved areas). Brush hides tanks and is cut away by
+    3+ star shells."""
+    placed = 0
+    for _ in range(count):
+        cx = rnd.randint(1, 10)
+        cy = rnd.randint(3, 19)
+        rx = rnd.randint(1, 3)
+        ry = rnd.randint(1, 2)
+        for y in range(cy - ry, cy + ry + 1):
+            for x in range(cx - rx, cx + rx + 1):
+                mx = N - 1 - x
+                if 0 <= x < N and 0 <= y < 22 and (x - cx) ** 2 + (y - cy) ** 2 <= rx * rx + 1:
+                    if m.g[y][x] == EMPTY and m.g[y][mx] == EMPTY:
+                        m.g[y][x] = BRUSH
+                        m.g[y][mx] = BRUSH
+                        placed += 1
+    # Dense forest maps may have no room for a blob: scatter tufts instead.
+    if placed == 0:
+        for _ in range(count * 8):
+            x = rnd.randint(1, 10)
+            y = rnd.randint(3, 19)
+            mx = N - 1 - x
+            if m.g[y][x] == EMPTY and m.g[y][mx] == EMPTY:
+                m.g[y][x] = BRUSH
+                m.g[y][mx] = BRUSH
+
+
 def ice_patch(m, rnd, x0, y0, x1, y1):
     for y in range(y0, min(22, y1) + 1):
         for x in range(x0, x1 + 1):
@@ -576,6 +605,9 @@ def build_stage(idx, rnd):
     cc = cell_count(m)
     if cc < 135:
         furnish_bricks(m, rnd, max(1, min(6, (135 - cc) // 9)))
+    # Brush decoration uses its own RNG so existing stage layouts stay intact.
+    brnd = random.Random(5150 + idx * 131)
+    brush_blob(m, brnd, brnd.randint(1, 3))
     return m
 
 

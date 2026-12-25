@@ -139,6 +139,10 @@ const C_TREE_BASE: Color = rgb(14, 78, 34);
 const C_TREE_DARK: Color = rgb(8, 52, 20);
 const C_TREE_MID: Color = rgb(36, 124, 50);
 const C_TREE_LIGHT: Color = rgb(92, 180, 80);
+const C_BRUSH_BASE: Color = rgb(16, 58, 26);
+const C_BRUSH_DARK: Color = rgb(30, 88, 36);
+const C_BRUSH_MID: Color = rgb(96, 168, 68);
+const C_BRUSH_LIGHT: Color = rgb(176, 224, 112);
 const C_ICE: Color = rgb(192, 222, 248);
 const C_ICE_HI: Color = rgb(250, 253, 255);
 const C_ICE_MID: Color = rgb(132, 176, 228);
@@ -940,6 +944,52 @@ fn draw_trees_cell(x: f32, y: f32, cx: usize, cy: usize) {
     }
 }
 
+/// Tall grass/brush tufts: opaque cover like trees, but cut away by 3+ star
+/// shells, so its strokes are wispy blades instead of a round canopy.
+fn draw_brush_cell(x: f32, y: f32, cx: usize, cy: usize) {
+    rect(x, y, 8.0, 8.0, C_BRUSH_DARK);
+    let sets: [[(f32, f32, f32); 4]; 4] = [
+        [
+            (0.0, 1.0, 4.0),
+            (2.0, 3.0, 3.0),
+            (4.0, 0.0, 5.0),
+            (6.0, 2.0, 4.0),
+        ],
+        [
+            (1.0, 0.0, 4.0),
+            (3.0, 2.0, 5.0),
+            (5.0, 1.0, 4.0),
+            (7.0, 4.0, 3.0),
+        ],
+        [
+            (0.0, 3.0, 4.0),
+            (2.0, 1.0, 5.0),
+            (4.0, 4.0, 3.0),
+            (6.0, 0.0, 4.0),
+        ],
+        [
+            (1.0, 2.0, 5.0),
+            (3.0, 0.0, 4.0),
+            (5.0, 3.0, 4.0),
+            (7.0, 1.0, 3.0),
+        ],
+    ];
+    let h = (cx * 7 + cy * 13 + cx * cy * 3) % 4;
+    for &(ox, oy, hgt) in &sets[h] {
+        let len = hgt.min(8.0 - oy);
+        let bx = x + ox;
+        rect(bx, y + oy, 1.0, len, C_BRUSH_MID);
+        rect(bx, y + oy, 1.0, 1.0, C_BRUSH_LIGHT);
+    }
+    rect(
+        x + ((cx * 3 + cy * 5) % 6) as f32 + 1.0,
+        y + 6.0,
+        2.0,
+        1.0,
+        C_BRUSH_BASE,
+    );
+}
+
 fn draw_ice_cell(x: f32, y: f32, cx: usize, cy: usize) {
     rect(x, y, 8.0, 8.0, C_ICE);
     match (cx * 5 + cy * 11 + cx * cy) % 3 {
@@ -1070,7 +1120,7 @@ fn draw_effect(e: &Effect, sprites: &Sprites, fx: f32, fy: f32) {
 
 /// Draw the complete battlefield (terrain, tanks, shells, effects) at `(fx, fy)`.
 pub fn draw_world(w: &World, sprites: &Sprites, fx: f32, fy: f32, time: f32) {
-    // Pass 1: everything except trees.
+    // Pass 1: everything except foliage (trees/brush are drawn over tanks).
     let warn = w.shovel_t > 0.0 && w.shovel_t <= SHOVEL_WARN_TIME;
     let steel_phase = ((time * 8.0).floor() as u32).is_multiple_of(2);
     for (cy, row) in w.grid.cells.iter().enumerate() {
@@ -1078,7 +1128,7 @@ pub fn draw_world(w: &World, sprites: &Sprites, fx: f32, fy: f32, time: f32) {
             let x = fx + cx as f32 * CELL;
             let y = fy + cy as f32 * CELL;
             match cell {
-                Cell::Empty | Cell::Base | Cell::Trees => {}
+                Cell::Empty | Cell::Base | Cell::Trees | Cell::Brush => {}
                 Cell::Brick => draw_brick_cell(x, y),
                 Cell::Steel => {
                     if warn && steel_phase && BASE_RING.contains(&(cx, cy)) {
@@ -1188,11 +1238,14 @@ pub fn draw_world(w: &World, sprites: &Sprites, fx: f32, fy: f32, time: f32) {
         draw_effect(e, sprites, fx, fy);
     }
 
-    // Pass 2: trees drawn over tanks (tanks hide under foliage).
+    // Pass 2: foliage drawn over tanks (tanks hide under trees and brush).
     for (cy, row) in w.grid.cells.iter().enumerate() {
         for (cx, &cell) in row.iter().enumerate() {
-            if cell == Cell::Trees {
-                draw_trees_cell(fx + cx as f32 * CELL, fy + cy as f32 * CELL, cx, cy);
+            let (x, y) = (fx + cx as f32 * CELL, fy + cy as f32 * CELL);
+            match cell {
+                Cell::Trees => draw_trees_cell(x, y, cx, cy),
+                Cell::Brush => draw_brush_cell(x, y, cx, cy),
+                _ => {}
             }
         }
     }

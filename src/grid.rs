@@ -20,6 +20,8 @@ pub enum Cell {
     Trees = 4,
     Ice = 5,
     Base = 6,
+    /// Tall brush: hides tanks like trees, but 3+ star shells cut it away.
+    Brush = 7,
 }
 
 impl Cell {
@@ -264,7 +266,7 @@ mod tests {
         assert!(!g.rect_hits_blocking_tank(16.0, 0.0, 16.0, 16.0)); // above the brick
         g.set(3, 2, Cell::Water);
         assert!(g.rect_hits_blocking_tank(16.0, 16.0, 16.0, 16.0));
-        for passable in [Cell::Empty, Cell::Trees, Cell::Ice] {
+        for passable in [Cell::Empty, Cell::Trees, Cell::Ice, Cell::Brush] {
             g.set(3, 2, passable);
             assert!(!g.rect_hits_blocking_tank(16.0, 16.0, 16.0, 16.0));
         }

@@ -6,7 +6,8 @@
 //! ..........................
 //! ... 26 rows of 26 chars ...
 //! ```
-//! Map characters: `.` empty, `B` brick, `S` steel, `W` water, `T` trees, `I` ice.
+//! Map characters: `.` empty, `B` brick, `S` steel, `W` water, `T` trees, `I` ice,
+//! `G` brush (hides tanks; cut away by 3+ star shells).
 //! The base eagle and its brick ring are inserted automatically at the bottom
 //! centre, overwriting whatever the map has in that reserved area.
 
@@ -86,6 +87,7 @@ pub fn parse_stage(text: &str) -> Result<Stage, String> {
                 'W' => Cell::Water,
                 'T' => Cell::Trees,
                 'I' => Cell::Ice,
+                'G' => Cell::Brush,
                 other => return Err(format!("row {}: unknown tile '{other}'", y + 1)),
             };
         }
@@ -168,6 +170,18 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(parse_stage(&short).is_err());
+    }
+
+    #[test]
+    fn parses_brush_tiles() {
+        let mut lines: Vec<String> = sample().lines().map(|s| s.to_string()).collect();
+        let mut row: Vec<char> = lines[1 + 5].chars().collect();
+        row[3] = 'G';
+        row[22] = 'G';
+        lines[1 + 5] = row.into_iter().collect();
+        let st = parse_stage(&lines.join("\n")).unwrap();
+        assert_eq!(st.grid.get(3, 5), Cell::Brush);
+        assert_eq!(st.grid.get(22, 5), Cell::Brush);
     }
 
     #[test]

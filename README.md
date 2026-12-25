@@ -15,7 +15,7 @@ tanks per stage across 35 original stages — solo, with a keyboard, in crisp pi
 
 ## Highlights
 
-- **35 original stages** — brick, steel, water, trees and ice on a 13×13 tile battlefield
+- **35 original stages** — brick, steel, water, trees, brush and ice on a 13×13 tile battlefield
   (26×26 destructible 8 px sub-cells, so brick walls crumble piece by piece).
 - **Four enemy classes** — Basic, Fast, Power and Armor (4 hits, changes colour as it wears down),
   with spawn-flash warnings and flashing bonus carriers.
@@ -94,8 +94,8 @@ To build just for the current machine: `cargo build --release`, then run
   for each Life Up power-up collected that stage. Dying resets your star level; respawning
   grants a short shield.
 - **Terrain:** bricks break in 8 px pieces; steel only yields to a 3★+ player shell; tanks
-  cannot cross water but shells fly over it; trees hide anything beneath them; ice makes tanks
-  slide.
+  cannot cross water but shells fly over it; trees hide anything beneath them; **brush** also
+  hides tanks and shells pass over it, but 3★+ shells cut it away; ice makes tanks slide.
 - **Enemies:** Basic (100 pts), Fast (200), Power (300, rapid heavy shells) and Armor (400, four
   hits). The 4th, 11th and 18th enemy of each stage flash red/white and drop a power-up when
   destroyed. At most 4 enemies are active at once; they enter from three spawn points on the top
@@ -216,7 +216,7 @@ cargo fmt --check
 
 Each stage is a plain-text file: a `# roster:` header with 20 letters (`B`asic, `F`ast, `P`ower,
 `A`rmor) followed by 26 rows of 26 characters (`.` empty, `B` brick, `S` steel, `W` water,
-`T` trees, `I` ice). The base eagle and its brick ring are inserted automatically in the reserved
+`T` trees, `I` ice, `G` brush). The base eagle and its brick ring are inserted automatically in the reserved
 bottom-centre area, and the parser rejects maps that block a spawn point or the player start.
 
 The 35 shipped stages were produced with `python3 tools/gen_stages.py`, which combines several

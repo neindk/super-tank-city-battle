@@ -45,6 +45,34 @@ impl Bullet {
     }
 }
 
+/// 3+ star player shells cut away brush cells they pass over without being
+/// consumed (brush never blocks shells otherwise).
+fn clear_brush(w: &mut World, b: &Bullet) {
+    if !b.from_player || b.power < 3 {
+        return;
+    }
+    let span = |v: f32| -> (usize, usize) {
+        let max = (GRID_N - 1) as f32;
+        let a = ((v - BULLET_HALF + 0.01) / CELL).floor().clamp(0.0, max) as usize;
+        let c = ((v + BULLET_HALF - 0.01) / CELL).floor().clamp(0.0, max) as usize;
+        (a, c)
+    };
+    let (x0, x1) = span(b.x);
+    let (y0, y1) = span(b.y);
+    let mut cut = false;
+    for row in w.grid.cells.iter_mut().take(y1 + 1).skip(y0) {
+        for cell in row.iter_mut().take(x1 + 1).skip(x0) {
+            if *cell == Cell::Brush {
+                *cell = Cell::Empty;
+                cut = true;
+            }
+        }
+    }
+    if cut {
+        w.events.push(Sfx::BrickHit);
+    }
+}
+
 /// Resolve a shell hitting the terrain. Returns true if the shell is consumed.
 fn terrain_hit(w: &mut World, b: &Bullet) -> bool {
     // Cells covered along the perpendicular axis (bullet is 8 px wide).
@@ -142,6 +170,7 @@ pub fn update_bullets(w: &mut World, dt: f32) {
                 dead[bi] = true;
                 break;
             }
+            clear_brush(w, &b);
             if terrain_hit(w, &b) {
                 dead[bi] = true;
                 break;

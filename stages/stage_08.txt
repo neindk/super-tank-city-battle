@@ -18,9 +18,9 @@ IIIIII.S..........S.IIIIII
 ..........................
 IIIBBBBBBB......BBBBBBBIII
 IBBBBBI............IBBBBBI
-IIIIIII............IIIIIII
-IIIIIII.....BB.....IIIIIII
-IIIIIII............IIIIIII
+IIIIIII.GGG....GGG.IIIIIII
+IIIIIII.GGG.BB.GGG.IIIIIII
+IIIIIII.GGG....GGG.IIIIIII
 IIIIIII............IIIIIII
 ..........................
 ..........................
